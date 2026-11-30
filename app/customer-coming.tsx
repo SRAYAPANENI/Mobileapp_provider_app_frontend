@@ -5,6 +5,7 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 import { SkoFyApi, type CustomerTrip } from '@/services/api';
 import { callTapAllowed } from '@/services/callManager';
 import { decodePolyline } from '@/services/route';
+import { openServiceRoom } from '@/services/service-room';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ChevronLeft, MapPin, MessageSquare, Phone, Radio } from 'lucide-react-native';
 import React, { useEffect, useRef, useState } from 'react';
@@ -62,6 +63,15 @@ export default function CustomerComingScreen() {
       try {
         const next = await SkoFyApi.jobs.customerTrip(jobId);
         if (!live) return;
+        // No trip to make (checked in, done, cancelled — a late "on the way"
+        // tap): the job itself, where the next step is, never a map of nothing
+        // with a call to a closed job. Its owner, watching, to the business's view.
+        if (!next.travelling) {
+          live = false;
+          if (next.can_contact === false) router.replace({ pathname: '/business-job' as any, params: { jobId } });
+          else openServiceRoom(jobId, { replaceCurrent: true });
+          return;
+        }
         setTrip(next);
         setFailed(false);
         if (next.lat != null && next.lng != null) {
@@ -73,8 +83,16 @@ export default function CustomerComingScreen() {
           roadKeyRef.current = next.route;
           setRoad(decodePolyline(next.route));
         }
-      } catch {
-        if (live) setFailed(true);
+      } catch (err: any) {
+        if (!live) return;
+        // Not theirs any more (taken by a teammate, gone): nothing to wait for here.
+        if (err?.error_code === 'NOT_FOUND' || err?.error_code === 'FORBIDDEN') {
+          live = false;
+          if (router.canGoBack()) router.back();
+          else router.replace('/(tabs)' as any);
+          return;
+        }
+        setFailed(true);
       }
     };
     void load();
@@ -161,7 +179,6 @@ export default function CustomerComingScreen() {
             anchor={{ x: 0.5, y: 0.5 }}
             rotation={trip?.heading ?? 0}
             flat
-            opacity={live ? 1 : 0.5}
           />
           {place && (
             <Marker coordinate={place} title="Your place" image={require('@/assets/images/destination-pin.png')} anchor={{ x: 0.5, y: 1.0 }} />
