@@ -3,7 +3,7 @@ import notifee, { AndroidForegroundServiceType, AndroidImportance, AndroidStyle,
 import { showDialog } from '@/components/alert-host';
 import messaging from '@react-native-firebase/messaging';
 import { router } from 'expo-router';
-import { openServiceRoom } from '@/services/service-room';
+import { openDashboardTab, openServiceRoom } from '@/services/service-room';
 import * as SecureStore from 'expo-secure-store';
 import { AppRegistry, AppState, Linking, NativeEventEmitter, NativeModules, Platform } from 'react-native';
 import RNCallKeep from 'react-native-callkeep';
@@ -662,34 +662,27 @@ async function showChatMessageNotification(jobId: string, title: string, body: s
 /** Pushes about a job the provider is on that just land them on the
  * dashboard — one list for the background and foreground listeners. */
 const DASHBOARD_JOB_UPDATES = new Set([
-  'invoice_accepted',
-  'invoice_countered',
-  'job_cost_paid',
-  // Proving the inspection (docs/MONEY_RULES_DESIGN.md §4–5).
-  'inspection_not_done',
-  'inspection_disputed',
-  // Work added mid-job, and tips (§11).
-  'extra_work_paid',
-  'extra_work_declined',
-  'tip_received',
-  // Decided on the evidence, or a chargeback recovery (§5, §12).
-  'visit_decided',
-  'dispute_overdue',
-  'recovery_created',
-  'payment_reversed',
-  // A pet or home in your care: an update is due (JOB_SHAPE_DESIGN phase 4).
-  'care_update_due',
-  // The pickup code was renewed — the job's card shows it.
-  'pickup_code',
-  // The customer stopped the waiting clock ("It's handed over").
-  'wait_stopped',
-  // A dispute on a job you bought shopping for: your money is safe.
-  'job_disputed',
   // Dodorez lifted your pause from new jobs: they show on the dashboard again.
   'pause_lifted',
-  // An online job's meeting link added by the customer, or its session about to start.
-  'meeting_link',
 ]);
+
+/** A step on one of your jobs: its Service Room, where that step is done —
+ * these used to open the dashboard, leaving the provider to find the job. */
+const SERVICE_ROOM_UPDATES = new Set([
+  'invoice_accepted', 'invoice_countered', 'job_cost_paid',
+  // Proving the inspection (docs/MONEY_RULES_DESIGN.md §4–5).
+  'inspection_not_done', 'inspection_disputed',
+  // Work added mid-job (§11); decided on the evidence (§5).
+  'extra_work_paid', 'extra_work_declined', 'visit_decided', 'dispute_overdue',
+  // A pet or home in your care: an update is due (JOB_SHAPE_DESIGN phase 4).
+  'care_update_due',
+  // The pickup code renewed; the customer stopped the waiting clock; a
+  // dispute on a job you bought shopping for; an online job's link or session.
+  'pickup_code', 'wait_stopped', 'job_disputed', 'meeting_link',
+]);
+
+/** Money after the job — a tip, a payment reversed, a recovery: Earnings. */
+const EARNINGS_UPDATES = new Set(['tip_received', 'payment_reversed', 'recovery_created']);
 
 /** Pushes that open a screen of their own rather than the dashboard. */
 const ROUTED_UPDATES: Record<string, string> = {
@@ -736,6 +729,7 @@ function extraParams(data: Record<string, unknown>): Record<string, string> | un
   }
   if (data.type === 'join_request' && data.member_id) return { memberId: String(data.member_id) };
   if (data.type === 'skill_test_update') return { section: 'verification' };
+  if (EARNINGS_UPDATES.has(data.type as string)) return { section: 'earnings' };
   if (data.type === 'customer_on_way' && data.job_id) return { jobId: String(data.job_id) };
   return undefined;
 }
@@ -751,7 +745,19 @@ function routedKey(data: Record<string, unknown>): string {
  * notifications list opens the same place. */
 export function updateRoute(type: unknown): string | null {
   if (DASHBOARD_JOB_UPDATES.has(type as string)) return '/';
+  if (SERVICE_ROOM_UPDATES.has(type as string)) return '/service-room';
+  if (EARNINGS_UPDATES.has(type as string)) return '/(tabs)/profile';
   return ROUTED_UPDATES[type as string] ?? null;
+}
+
+/** Opens where an update goes — the same for a tapped push, a cold start and
+ * the notifications list. `key`: its job (or business, vehicle…), if any. */
+export function openUpdate(route: string, key: string | null | undefined, extra: Record<string, string> = {}): void {
+  if (route === '/service-room' && key) { openServiceRoom(key); return; }
+  if (route === '/' || route === '/(tabs)') { router.dismissTo('/(tabs)' as any); return; }
+  if (route.startsWith('/(tabs)/')) { openDashboardTab({ pathname: route, params: extra }); return; }
+  if (key) { openScreen(route, key, { jobId: key, ...extra }); return; }
+  router.push({ pathname: route, params: extra } as any);
 }
 
 /** The extra screen params a routed notification was shown with. */
@@ -928,7 +934,7 @@ function handleNotifeeEvent(type: EventType, detail: any) {
     // (the dashboard needs nothing), but would silently break '/chat' (needs
     // jobId to know which thread to load) the moment that route got used.
     const extra = tappedParams(detail.notification?.data?.jobUpdateParams);
-    safeNavigate(() => openScreen(route, jobUpdateJobId, { jobId: jobUpdateJobId, ...extra }));
+    safeNavigate(() => openUpdate(route, jobUpdateJobId, extra));
     if (detail.notification?.id) notifee.cancelNotification(detail.notification.id);
     return;
   }
@@ -1035,7 +1041,7 @@ export async function handleInitialNotification(): Promise<boolean> {
     if (jobUpdateJobId) {
       const route = (initial.notification?.data?.jobUpdateRoute as string) || '/';
       const extra = tappedParams(initial.notification?.data?.jobUpdateParams);
-      safeNavigate(() => openScreen(route, jobUpdateJobId, { jobId: jobUpdateJobId, ...extra }));
+      safeNavigate(() => openUpdate(route, jobUpdateJobId, extra));
       if (initial.notification?.id) notifee.cancelNotification(initial.notification.id);
       return true;
     }
@@ -1624,7 +1630,8 @@ export function registerBackgroundHandler() {
         remoteMessage.data.job_id as string,
         (remoteMessage.data.title as string) || "You've been hired!",
         (remoteMessage.data.body as string) || 'Open the app to start navigating.',
-        '/',
+        // The job's Service Room — where they set off (the list opens it too).
+        '/service-room',
       );
       return;
     }
@@ -1642,7 +1649,9 @@ export function registerBackgroundHandler() {
         remoteMessage.data.job_id as string,
         (remoteMessage.data.title as string) || 'New job nearby',
         (remoteMessage.data.body as string) || 'Tap to view and apply.',
-        '/',
+        // That job, to read and apply — not the whole dashboard.
+        '/job-details',
+        { id: remoteMessage.data.job_id as string },
       );
       return;
     }
@@ -1813,7 +1822,8 @@ export function initCallManager() {
         remoteMessage.data.job_id as string,
         (remoteMessage.data.title as string) || "You've been hired!",
         (remoteMessage.data.body as string) || 'Open the app to start navigating.',
-        '/',
+        // The job's Service Room — where they set off (the list opens it too).
+        '/service-room',
       );
       return;
     }
@@ -1831,7 +1841,9 @@ export function initCallManager() {
         remoteMessage.data.job_id as string,
         (remoteMessage.data.title as string) || 'New job nearby',
         (remoteMessage.data.body as string) || 'Tap to view and apply.',
-        '/',
+        // That job, to read and apply — not the whole dashboard.
+        '/job-details',
+        { id: remoteMessage.data.job_id as string },
       );
       return;
     }

@@ -84,6 +84,9 @@ function tellCancelled(detail: any): void {
   }
 }
 
+/** Network failures on opening retried by themselves (2, 4, 8, 16 s). */
+const AUTO_TRIES = 4;
+
 export function useServiceRoomJob(jobId: string | undefined) {
   const [detail, setDetailState] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -136,15 +139,29 @@ export function useServiceRoomJob(jobId: string | undefined) {
   // First read — again on "Try again" when it failed (offline on opening).
   const [attempt, setAttempt] = useState(0);
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
+  // Opened from a notification the app is often only just starting (no
+  // network yet): tried again by itself a few times before "Try again".
+  const autoTriesRef = useRef(0);
   useEffect(() => {
     if (!jobId) { setLoading(false); setFailed(true); return; }
     let cancelled = false;
+    let again: ReturnType<typeof setTimeout> | null = null;
     setLoading(true);
     SkoFyApi.jobs.get(jobId)
-      .then((d) => { if (!cancelled) { apply(d); setFailed(false); } })
-      .catch(() => { if (!cancelled) setFailed(true); })
-      .finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
+      .then((d) => { if (!cancelled) { autoTriesRef.current = 0; apply(d); setFailed(false); setLoading(false); } })
+      .catch((err: any) => {
+        if (cancelled) return;
+        const gone = err?.error_code === 'NOT_FOUND' || err?.error_code === 'FORBIDDEN' || err?.error_code === 'SESSION_EXPIRED';
+        if (!gone && autoTriesRef.current < AUTO_TRIES) {
+          const wait = 2000 * 2 ** autoTriesRef.current;
+          autoTriesRef.current += 1;
+          again = setTimeout(() => setAttempt((n) => n + 1), wait);   // still loading meanwhile
+          return;
+        }
+        setFailed(true);
+        setLoading(false);
+      });
+    return () => { cancelled = true; if (again) clearTimeout(again); };
   }, [jobId, apply, attempt]);
 
   // Watched while it's active. Every 3 s the job's stamp — a few

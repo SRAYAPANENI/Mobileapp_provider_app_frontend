@@ -34,7 +34,7 @@ import { openDashboardTab, openServiceRoom } from '@/services/service-room';
 import Animated, { FadeInUp, LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SkoFyApi } from '@/services/api';
-import { updateRoute } from '@/services/callManager';
+import { openUpdate, updateRoute } from '@/services/callManager';
 import { openScreen, useOpenScreen } from '@/services/openScreens';
 import { useAppAlert } from '@/components/app-alert';
 import { padBottom, useBottomInset } from '@/hooks/use-bottom-inset';
@@ -166,10 +166,17 @@ export default function NotificationsScreen() {
       openDashboardTab({ pathname: '/(tabs)/profile', params: { section: 'verification' } });
       return;
     }
-    if (!item.job_id) return;
+    // Not about a job (a regular customer's request, a vehicle, a strike, a
+    // skill-test result): where its push opens — it used to do nothing.
+    if (!item.job_id) {
+      const route = updateRoute(item.notif_type);
+      if (route) openUpdate(route, null, item.notif_type === 'skill_test_update' ? { section: 'verification' } : {});
+      return;
+    }
     switch (item.notif_type) {
+      // That job, to read and apply (it says so if it's gone since).
       case 'new_job':
-        router.dismissTo('/(tabs)' as any);
+        openScreen('/job-details', item.job_id, { id: item.job_id });
         break;
       case 'hired':
       // Invoice negotiation + payment confirmation all happen in the
@@ -197,8 +204,9 @@ export default function NotificationsScreen() {
       default: {
         // Everything else opens where its push opens (services/callManager.ts).
         const route = updateRoute(item.notif_type);
-        if (route && route !== '/') openScreen(route, item.job_id, { jobId: item.job_id });
-        else router.dismissTo('/(tabs)' as any);
+        const extra: Record<string, string> = route === '/(tabs)/profile'
+          ? { section: item.notif_type === 'skill_test_update' ? 'verification' : 'earnings' } : {};
+        openUpdate(route ?? '/', item.job_id, extra);
       }
     }
   };
@@ -295,7 +303,7 @@ export default function NotificationsScreen() {
               </View>
               <ThemedText style={styles.emptyTitle}>All caught up!</ThemedText>
               <ThemedText style={styles.emptySubtitle}>
-                When you receive new updates, they'll appear here.
+                When you receive new updates, they&apos;ll appear here.
               </ThemedText>
             </View>
           )}
