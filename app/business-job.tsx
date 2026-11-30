@@ -1,6 +1,7 @@
 import { useAppAlert } from '@/components/app-alert';
 import { Badge, C, jobStage, Monogram, Row, Section, u } from '@/components/business/ui';
 import { ThemedText } from '@/components/themed-text';
+import { CustomerComingCard } from '@/components/care-job-panel';
 import { ThemedView } from '@/components/themed-view';
 import { Fonts } from '@/constants/theme';
 import { describeChatEvent, parseChatEvent } from '@/services/chat-events';
@@ -102,6 +103,9 @@ export default function BusinessJobScreen() {
 
         {!job ? <ActivityIndicator style={{ marginTop: 40 }} color={C.ink} /> : (
           <ScrollView refreshControl={refreshControl} contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
+            {/* At the owner's place: the customer on their way, while they share it. */}
+            <CustomerComingCard jobId={String(job.job_id)} title={job.title}
+              watching={job.venue === 'PROVIDER_PLACE' && (job.status === 'ACCEPTED' || job.status === 'IN_PROGRESS')} />
             <View style={[u.card, { gap: 0, paddingVertical: 4 }]}>
               <Row icon={<Monogram name={job.worker_name ?? '?'} size={38} tone={job.worker_name ? 'brand' : 'neutral'} />}
                 title={job.worker_name ?? 'Not assigned yet'} detail="Doing this job"

@@ -1005,6 +1005,29 @@ export interface AppConfig {
   };
 }
 
+/** GET /jobs/{id}/customer-trip — the customer on their way to your place. */
+export interface CustomerTrip {
+  /** Still a trip to make: booked, before check-in, or to collect. */
+  travelling: boolean;
+  /** Sharing right now (figures from the last ~30 seconds). */
+  sharing: boolean;
+  customer_name: string | null;
+  seconds_ago?: number;
+  lat?: number;
+  lng?: number;
+  heading?: number | null;
+  eta_min?: number | null;
+  distance_mi?: number | null;
+  dest_lat: number | null;
+  dest_lng: number | null;
+  route?: string | null;
+  route_mins?: number | null;
+  /** Their directions said 0 min left: they're at your place. */
+  arrived?: boolean;
+  /** Call and chat: only the provider doing the job (not a business's owner watching). */
+  can_contact?: boolean;
+}
+
 export const SkoFyApi = {
   account: {
     deletionStatus: async (): Promise<AccountDeletionStatus> => request('/account/deletion') as any,
@@ -1583,6 +1606,11 @@ export const SkoFyApi = {
 
     get: async (jobId: string) =>
       request(`/jobs/${jobId}`),
+
+    /** At your place: the customer coming — where they are and what's left,
+     * while their in-app directions share it (backend app/domain/host_trip.py). */
+    customerTrip: async (jobId: string): Promise<CustomerTrip> =>
+      request(`/jobs/${jobId}/customer-trip`),
 
     /** A fingerprint of the job, one cheap query (server: JobService.job_stamp)
      * — an open job screen polls this and reloads the job only when it changes. */

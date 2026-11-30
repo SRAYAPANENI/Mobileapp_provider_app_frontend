@@ -723,6 +723,9 @@ const ROUTED_UPDATES: Record<string, string> = {
   // straight to the Terms screen, which always reads the current server
   // config live, never a stale cached version.
   terms_updated: '/terms',
+  // A customer set off for your place with their Dodorez directions on
+  // (skofy-backend app/services/host_trip_service.py) — watch them come.
+  customer_on_way: '/customer-coming',
 };
 
 /** What a routed push carries that its screen needs, beyond the job — keyed
@@ -733,6 +736,7 @@ function extraParams(data: Record<string, unknown>): Record<string, string> | un
   }
   if (data.type === 'join_request' && data.member_id) return { memberId: String(data.member_id) };
   if (data.type === 'skill_test_update') return { section: 'verification' };
+  if (data.type === 'customer_on_way' && data.job_id) return { jobId: String(data.job_id) };
   return undefined;
 }
 

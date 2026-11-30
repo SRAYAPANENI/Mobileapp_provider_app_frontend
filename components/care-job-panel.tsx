@@ -4,12 +4,13 @@ import { CodeHandoverForm } from '@/components/code-handover-form';
 import { DeliveryHandover } from '@/components/delivery-handover';
 import { Text, TextInput } from '@/components/scaled-text';
 import { Fonts } from '@/constants/theme';
-import { SkoFyApi } from '@/services/api';
+import { SkoFyApi, type CustomerTrip } from '@/services/api';
+import { router } from 'expo-router';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { shrinkPhoto } from '@/services/photo';
 import { openDirections } from '@/services/directions';
-import { Camera, CheckCircle, DoorOpen, Navigation, X } from 'lucide-react-native';
+import { Camera, CheckCircle, ChevronRight, DoorOpen, Navigation, Radio, X } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 
@@ -52,9 +53,64 @@ export function CareJobPanel(props: Props) {
           </TouchableOpacity>
         </View>
       )}
+      {!!props.job && <CustomerComingCard jobId={props.job.id != null ? String(props.job.id) : null} title={props.job.title}
+        watching={careTripOn(props.job)} />}
       {!!props.job && <CareSheetCard custody={props.job.shape?.custody} sheet={props.job.care_sheet} details={props.job.shape?.details} />}
       <CareJobSteps {...props} />
     </View>
+  );
+}
+
+const COMING_POLL_MS = 15_000;
+const ARRIVED_SHOWN_SECONDS = 10 * 60;
+
+/** A trip to your place can be on: booked and paid, before check-in or to collect. */
+function careTripOn(job: any): boolean {
+  const paid = job?.payment_status === 'HELD' || job?.payment_status === 'PAID';
+  return job?.shape?.venue === 'PROVIDER_PLACE' && paid
+    && (job?.status === 'ACCEPTED' || (job?.status === 'IN_PROGRESS' && (job?.steps ?? []).includes('HANDBACK_CODE')));
+}
+
+/** At your place, while the customer's in-app directions share their trip:
+ * how far they are, and the map (app/customer-coming.tsx). Asked only while
+ * `watching`. Also on a business's job, for its owner — it's their place
+ * (app/business-job.tsx); anyone else the server refuses, and it shows nothing. */
+export function CustomerComingCard({ jobId, title, watching }: { jobId: string | null; title?: string | null; watching: boolean }) {
+  const [trip, setTrip] = useState<CustomerTrip | null>(null);
+
+  useEffect(() => {
+    if (!watching || !jobId) { setTrip(null); return; }
+    let live = true;
+    const load = () => SkoFyApi.jobs.customerTrip(jobId)
+      .then((t) => { if (live) setTrip(t); })
+      .catch(() => {});
+    void load();
+    const timer = setInterval(load, COMING_POLL_MS);
+    return () => { live = false; clearInterval(timer); };
+  }, [watching, jobId]);
+
+  // At your place: said for a while after they stop sharing on arrival.
+  const arrived = !!trip?.arrived && (trip.seconds_ago ?? 0) < ARRIVED_SHOWN_SECONDS;
+  if (!trip?.travelling || !jobId || (!trip.sharing && !arrived)) return null;
+  const name = trip.customer_name || 'Your customer';
+  const left = [trip.eta_min != null && `about ${trip.eta_min} min`, trip.distance_mi != null && `${Number(trip.distance_mi).toFixed(1)} mi`]
+    .filter(Boolean).join(' · ');
+  return (
+    <TouchableOpacity
+      style={[s.card, s.comingCard]}
+      activeOpacity={0.85}
+      accessibilityRole="button"
+      accessibilityLabel={arrived ? `${name} has arrived. See on the map` : `${name} is on the way${left ? `, ${left}` : ''}. See on the map`}
+      onPress={() => router.push({ pathname: '/customer-coming' as any, params: { jobId, name, title: title ?? '' } })}
+    >
+      <Radio size={18} color="#16A34A" />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={s.title}>{arrived ? `${name} has arrived` : `${name} is on the way`}</Text>
+        {arrived ? <Text style={s.body}>Ask for their check-in code.</Text> : !!left && <Text style={s.body}>{left} away</Text>}
+      </View>
+      <Text style={s.comingLink}>See on map</Text>
+      <ChevronRight size={16} color="#111827" />
+    </TouchableOpacity>
   );
 }
 
@@ -320,6 +376,8 @@ const s = StyleSheet.create({
   directionsText: { fontSize: 14.5, lineHeight: 20, fontFamily: Fonts.poppinsBold, color: '#111827' },
   wrap: { gap: 12 },
   card: { padding: 14, borderRadius: 14, backgroundColor: '#fff', borderWidth: 1, borderColor: '#E5E7EB', gap: 8 },
+  comingCard: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#F0FDF4', borderColor: '#BBF7D0' },
+  comingLink: { fontSize: 13, lineHeight: 18, fontFamily: Fonts.poppinsSemiBold, color: '#111827' },
   title: { fontSize: 15, lineHeight: 20, fontFamily: Fonts.poppinsBold, color: '#111827' },
   body: { fontSize: 13.5, lineHeight: 19, fontFamily: Fonts.poppins, color: '#111827' },
   muted: { fontSize: 12.5, lineHeight: 18, fontFamily: Fonts.poppins, color: '#6B7280' },
