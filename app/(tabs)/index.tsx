@@ -366,7 +366,16 @@ const JobFeedCard = React.memo(function JobFeedCard({
         <View style={styles.feeBlock}>
           <ThemedText style={styles.feeLabel}>{job.feeLabel ?? 'Service Fee'}</ThemedText>
           {job.priceMissing ? (
-            <TouchableOpacity onPress={() => router.push('/rates-and-hosting' as any)} accessibilityRole="link">
+            // Straight to this job's skills, opened to their prices — not the
+            // whole list to search through.
+            <TouchableOpacity
+              onPress={() => router.push({
+                pathname: '/rates-and-hosting',
+                params: { skills: (job.skillRefs ?? []).map((r: any) => r.skill_id).join(','), job: job.title ?? '' },
+              } as any)}
+              accessibilityRole="link"
+              accessibilityLabel="Set your price for this job's skills"
+            >
               <ThemedText style={styles.feeSetPrice}>Set your price ›</ThemedText>
             </TouchableOpacity>
           ) : priceParts(job.fee) ? (
@@ -1828,7 +1837,7 @@ const filteredJobs = jobs.filter((job) => {
           <Animated.View style={[styles.successOverlayCard, successOverlayStyle]}>
             <CheckCircle2 size={60} color="#10B981" />
             <ThemedText style={styles.successOverlayTitle}>Application Sent!</ThemedText>
-            <ThemedText style={styles.successOverlaySubtitle}>You've been added to the Ongoing tab</ThemedText>
+            <ThemedText style={styles.successOverlaySubtitle}>You&apos;ve been added to the Ongoing tab</ThemedText>
           </Animated.View>
         </View>
       )}

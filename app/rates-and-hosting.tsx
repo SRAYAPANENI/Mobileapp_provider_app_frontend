@@ -17,9 +17,9 @@ import { SEVERAL_SKILLS_NOTE } from '@/services/several-skills';
 import { qk } from '@/services/queries/keys';
 import { MySkill, useHosting, useMySkills, useProviderProfile } from '@/services/queries/provider';
 import { useQueryClient } from '@tanstack/react-query';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { ChevronLeft, Lock, Search, X } from 'lucide-react-native';
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, SectionList, StatusBar, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { TextInput } from '@/components/scaled-text';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
@@ -55,6 +55,12 @@ export default function RatesAndHostingScreen() {
   const skills = useMySkills();
   const profile = useProviderProfile();
   const listRef = useRef<SectionList<MySkill, RateSection>>(null);
+  // From a job's "Set your price": only its skills, opened to their prices.
+  const { skills: forSkills, job: forJob } = useLocalSearchParams<{ skills?: string; job?: string }>();
+  const [jobFocus, setJobFocus] = useState<string[] | null>(() => {
+    const ids = (forSkills ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+    return ids.length ? ids : null;
+  });
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [offering, setOffering] = useState(false);
@@ -115,7 +121,27 @@ export default function RatesAndHostingScreen() {
   const searching = searchable ? query.trim() : '';
   // A summary tile tapped: only its section (null: all three).
   const [focus, setFocus] = useState<RateGroup | null>(null);
+  // This job's skills that have prices to set — and any not open to it yet.
+  const jobSkills = useMemo(() => (jobFocus ? priced.filter((sk) => jobFocus.includes(sk.skill_id)) : []), [jobFocus, priced]);
+  // The section heads, in a job's view: counted over its skills only ("4 need
+  // a price" was all of them, with one shown).
+  const headStatuses = useMemo(() => {
+    if (!jobFocus) return statuses;
+    const out = { ...statuses };
+    for (const g of ORDER) {
+      const mine = jobSkills.filter((sk) => groupOf(sk) === g);
+      if (!mine.length) continue;
+      const missing = mine.filter((sk) => needsPrice(sk, ratesBySkill[sk.skill_id], !!hourlyHint)).length;
+      out[g] = statusOf(mine.length, missing, 'None yet');
+    }
+    return out;
+  }, [jobFocus, jobSkills, statuses, ratesBySkill, hourlyHint]);
+  const jobWaiting = useMemo(() => (jobFocus ? waiting.filter((sk) => jobFocus.includes(sk.skill_id)) : []), [jobFocus, waiting]);
   const sections = useMemo<RateSection[]>(() => {
+    if (jobFocus) {
+      return ORDER.map((group) => ({ group, data: jobSkills.filter((sk) => groupOf(sk) === group) }))
+        .filter((sec) => sec.data.length > 0);
+    }
     const q = searching.toLowerCase();
     const matches = (sk: MySkill) => !q || sk.name.toLowerCase().includes(q) || sk.profession?.toLowerCase().includes(q);
     return ORDER.filter(visible)
@@ -124,7 +150,16 @@ export default function RatesAndHostingScreen() {
       .map((group) => ({ group, data: priced.filter((sk) => groupOf(sk) === group && matches(sk)) }))
       .filter((sec) => !q || sec.data.length > 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [priced, searching, deliveryOn, hostingOn, focus]);
+  }, [priced, searching, deliveryOn, hostingOn, focus, jobFocus, jobSkills]);
+
+  // Opened on the job's skills once they're in, at the top of the list.
+  const focusedOnce = useRef(false);
+  useEffect(() => {
+    if (!jobFocus || focusedOnce.current || jobSkills.length === 0) return;
+    focusedOnce.current = true;
+    setOpen(new Set(jobSkills.map((sk) => sk.skill_id)));
+    setTimeout(() => listRef.current?.scrollToLocation({ sectionIndex: 0, itemIndex: 0, viewOffset: 8, animated: true }), 120);
+  }, [jobFocus, jobSkills]);
 
   // Showing one section: its heading comes into view (it's just under the tiles).
   const pick = useCallback((group: RateGroup | null) => {
@@ -169,12 +204,23 @@ export default function RatesAndHostingScreen() {
   ), [ratesBySkill, hourlyHint, notify, open, toggle, drafts, hosting.data?.trip_wait, hosting.data?.vehicle_room]);
 
   const renderSectionHeader = useCallback(({ section }: { section: RateSection }) => (
-    statuses[section.group] ? <SectionHead group={section.group} status={statuses[section.group]!} /> : null
-  ), [statuses]);
+    headStatuses[section.group] ? <SectionHead group={section.group} status={headStatuses[section.group]!} /> : null
+  ), [headStatuses]);
 
   // Under each section: what belongs with it but isn't a skill's prices.
   const renderSectionFooter = useCallback(({ section }: { section: RateSection }) => {
     if (searching) return null;
+    // A job's skills: only what that job also needs — hosting on, for work at
+    // your place (a price alone doesn't let you apply); the vehicle, for a trip.
+    if (jobFocus) {
+      if (section.group === 'STAYS' && hostingOn) {
+        return <View style={s.footer}><HostingCard hosting={hosting.data!} verified={verified} notify={notify} /></View>;
+      }
+      if (section.group === 'TRIP' && section.data.length > 0) {
+        return <View style={s.footer}><VehicleRoomCard room={hosting.data?.vehicle_room} /></View>;
+      }
+      return null;
+    }
     const empty = section.data.length === 0;
     if (section.group === 'SKILLS') {
       return (
@@ -218,9 +264,37 @@ export default function RatesAndHostingScreen() {
         {hostingOn && <HostingCard hosting={hosting.data!} verified={verified} notify={notify} />}
       </View>
     );
-  }, [searching, byQuote, waiting, offering, offerDelivery, hosting.data, verified, notify, hostingOn]);
+  }, [searching, jobFocus, byQuote, waiting, offering, offerDelivery, hosting.data, verified, notify, hostingOn]);
 
-  const header = ready ? (
+  const header = ready && jobFocus ? (
+    <View style={s.top}>
+      <View style={[rs.card, s.forJob]}>
+        <ThemedText style={rs.cardTitle}>{forJob ? `Set your price for “${forJob}”` : 'Set your price for this job'}</ThemedText>
+        <ThemedText style={rs.muted}>
+          {jobSkills.length
+            ? `Your price for ${jobSkills.length === 1 ? 'this skill' : 'these skills'} — customers see it on every job like this one.`
+            : 'None of this job’s skills has prices you can set yet.'}
+        </ThemedText>
+        {/* Several skills on the job: how they're priced together, where it matters. */}
+        {jobSkills.length > 1 && (
+          <ThemedText style={rs.hint}>
+            {jobSkills.every((sk) => groupOf(sk) === 'STAYS') ? SEVERAL_SKILLS_NOTE.stays : SEVERAL_SKILLS_NOTE.skills}
+          </ThemedText>
+        )}
+        {jobWaiting.length > 0 && (
+          <View style={[rs.row, s.waiting]}>
+            <Lock size={14} color="#6B7280" />
+            <ThemedText style={[rs.hint, { flex: 1 }]}>
+              {jobWaiting.map((sk) => sk.name).join(', ')} — pass {jobWaiting.length === 1 ? 'its test' : 'their tests'} in Verification to set prices.
+            </ThemedText>
+          </View>
+        )}
+        <TouchableOpacity onPress={() => { setJobFocus(null); setOpen(new Set()); }} accessibilityRole="button" hitSlop={8}>
+          <ThemedText style={s.showAll}>Show all skills</ThemedText>
+        </TouchableOpacity>
+      </View>
+    </View>
+  ) : ready ? (
     <View style={s.top}>
       {profile.data ? <UsualRatesCard profile={profile.data} notify={notify} /> : <ActivityIndicator color="#111827" />}
       {verified.length === 0 && (
@@ -273,7 +347,7 @@ export default function RatesAndHostingScreen() {
       </View>
       {hosting.isError && !hosting.data ? (
         <View style={s.failed}>
-          <ThemedText style={rs.muted}>Couldn't load your prices.</ThemedText>
+          <ThemedText style={rs.muted}>Couldn&apos;t load your prices.</ThemedText>
           <TouchableOpacity style={[rs.primary, { paddingHorizontal: 24 }]} onPress={() => { hosting.refetch(); skills.refetch(); profile.refetch(); }}>
             <ThemedText style={rs.primaryText}>Try again</ThemedText>
           </TouchableOpacity>
@@ -317,6 +391,8 @@ const s = StyleSheet.create({
   top: { gap: 14, paddingTop: 4 },
   item: { paddingBottom: 12 },
   footer: { gap: 12, paddingBottom: 4 },
+  forJob: { gap: 8, borderColor: '#FDE68A', backgroundColor: '#FFFBEB' },
+  showAll: { fontSize: 13.5, lineHeight: 19, fontFamily: Fonts.poppinsSemiBold, color: '#B45309' },
   search: {
     flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, borderRadius: 12,
     backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB',

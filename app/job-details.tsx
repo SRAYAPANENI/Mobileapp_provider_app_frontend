@@ -431,7 +431,7 @@ export default function JobDetailsScreen() {
           // Priced up front (docs/JOB_SHAPE_DESIGN.md phase 4): your own
           // price for these dates, from Rates & hosting — no quoting.
           const upfront = upfrontPricing(j);
-          const requiredSkills: { name: string; is_verified_by_provider: boolean }[] = j.required_skills ?? [];
+          const requiredSkills: { skill_id?: string; name: string; is_verified_by_provider: boolean }[] = j.required_skills ?? [];
           const matchedCount = requiredSkills.filter(s => s.is_verified_by_provider).length;
           const skillMatchPct = requiredSkills.length > 0
             ? Math.round((matchedCount / requiredSkills.length) * 100)
@@ -615,7 +615,15 @@ export default function JobDetailsScreen() {
           ? 'Add your base fare and price per mile for Pickup & Delivery in Rates & hosting, then apply.'
           : `Add your price per ${job.upfront.unitWord} for ${(job.requiredSkills?.length ?? 0) > 1 ? 'every skill this job needs' : 'this skill'} in Rates & hosting, then apply.`,
         actionLabel: 'Set my price',
-        onAction: () => { setGateModal(null); router.push('/rates-and-hosting' as any); },
+        // Straight to this job's skills, opened to their prices. A trip's
+        // fare is one price for all trips: the whole page, at Pickup & Delivery.
+        onAction: () => {
+          setGateModal(null);
+          const ids = (job.requiredSkills ?? []).map((sk: any) => sk.skill_id).filter(Boolean);
+          router.push((job.upfront?.unitWord !== 'trip' && ids.length
+            ? { pathname: '/rates-and-hosting', params: { skills: ids.join(','), job: job.title ?? '' } }
+            : '/rates-and-hosting') as any);
+        },
       });
       return;
     }
@@ -994,7 +1002,7 @@ export default function JobDetailsScreen() {
             <View style={{ marginTop: 16 }}>
               <Text style={styles.sectionTitle}>Customer Meter</Text>
               <Text style={{ fontSize: 12, color: '#9CA3AF', marginBottom: 10 }}>
-                Based on past providers' feedback
+                Based on past providers&apos; feedback
               </Text>
               <View style={styles.skillsTagsRow}>
                 {job.customerAvgPaymentRating != null && (
