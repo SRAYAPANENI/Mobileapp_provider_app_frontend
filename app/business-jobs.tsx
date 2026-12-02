@@ -169,7 +169,7 @@ export default function BusinessJobsScreen() {
               <View style={{ flex: 1 }}>
                 <ThemedText style={s.pausedTitle}>Paused from new jobs until {when(pausedUntil)}</ThemedText>
                 <ThemedText style={s.pausedText}>
-                  Your business gave up {board.given_up?.length ?? 0} jobs close together. Jobs you already have carry on.
+                  {board.given_up?.length ?? 0} jobs given up or missed by your team close together. Jobs you already have carry on.
                 </ThemedText>
                 <TouchableOpacity onPress={() => router.push('/help-support' as any)} hitSlop={8}>
                   <ThemedText style={s.pausedLink}>Think this is wrong? Contact support</ThemedText>

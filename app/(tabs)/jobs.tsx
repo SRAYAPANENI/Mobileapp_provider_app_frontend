@@ -13,6 +13,7 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 import { router } from 'expo-router';
 import { openServiceRoom } from '@/services/service-room';
 import { CustomerRatingSheet } from '@/components/customer-rating-sheet';
+import { CareRecordSheet } from '@/components/care-record';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useAppAlert } from '@/components/app-alert';
 import { ReportIssueModal } from '@/components/report-issue-modal';
@@ -25,6 +26,7 @@ import {
   DollarSign,
   Calendar,
   AlertTriangle,
+  Camera,
 } from 'lucide-react-native';
 import { padBottom, useBottomInset } from '@/hooks/use-bottom-inset';
 import { FAB_CLEARANCE } from '@/components/rates/rates-fab';
@@ -49,7 +51,13 @@ interface ProviderJob {
   message: string | null;
   created_at: string;
   cancellation_reason?: string | null;
+  // The job's steps (docs/JOB_SHAPE_DESIGN.md): HANDOVER_PHOTOS → it has a care record.
+  steps?: string[];
 }
+
+/** Done, with something left in your care: the hand-over photos and updates stay viewable. */
+const hasPhotos = (job: ProviderJob) =>
+  (job.job_status === 'COMPLETED' || job.job_status === 'DISPUTED') && (job.steps ?? []).includes('HANDOVER_PHOTOS');
 
 function urgencyColor(u: string): string {
   if (u === 'EMERGENCY') return '#DC2626';
@@ -91,11 +99,13 @@ const JobCard = React.memo(function JobCard({
   onAction,
   onDispute,
   onRate,
+  onPhotos,
 }: {
   job: ProviderJob;
   index: number;
   onAction: (jobId: string) => void;
   onDispute: (jobId: string) => void;
+  onPhotos: (job: ProviderJob) => void;
   /** Set only for a finished job whose customer the provider hasn't rated. */
   onRate?: (jobId: string) => void;
 }) {
@@ -225,6 +235,13 @@ const JobCard = React.memo(function JobCard({
         </TouchableOpacity>
       )}
       {onRate && <RateCustomerButton onPress={() => onRate(job.job_id)} />}
+      {hasPhotos(job) && (
+        <TouchableOpacity style={[styles.historyActionBtn, styles.photosBtn]} onPress={() => onPhotos(job)}
+          accessibilityRole="button" accessibilityLabel="See the hand-over photos and updates">
+          <Camera size={14} color={themeColors.textPrimary} />
+          <ThemedText style={[styles.historyActionBtnText, { color: themeColors.textPrimary }]}>Hand-over photos & updates</ThemedText>
+        </TouchableOpacity>
+      )}
       {job.job_status === 'COMPLETED' && (
         <View style={styles.historyActionsRow}>
           <TouchableOpacity
@@ -327,6 +344,10 @@ export default function JobsScreen() {
     setDisputeModal(true);
   }, []);
 
+  // A finished care job's hand-over photos and updates, in a sheet over the list.
+  const [photosJob, setPhotosJob] = useState<{ id: string; title: string } | null>(null);
+  const openPhotos = useCallback((job: ProviderJob) => setPhotosJob({ id: job.job_id.toString(), title: job.title }), []);
+
   const displayJobs = tab === 'active' ? activeJobs : historyJobs;
 
   // Offline with nothing loaded: the shared page; reloads when back online.
@@ -391,6 +412,7 @@ export default function JobsScreen() {
             index={index}
             onAction={handleAction}
             onDispute={openDispute}
+            onPhotos={openPhotos}
             onRate={tab === 'history' && unrated[item.job_id] !== undefined ? openRating : undefined}
           />
         )}
@@ -423,6 +445,7 @@ export default function JobsScreen() {
         onClose={() => setDisputeModal(false)}
         onFiled={() => { active.refetch(); history.refetch(); }}
       />
+      <CareRecordSheet jobId={photosJob?.id ?? null} title={photosJob?.title} onClose={() => setPhotosJob(null)} />
       {appAlert.element}
     </ThemedView>
   );
@@ -544,6 +567,7 @@ function makeStyles(t: typeof Colors.light) {
       flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
       paddingVertical: 10, borderRadius: 12, backgroundColor: t.inputFilled,
     },
+    photosBtn: { flex: 0, marginTop: 14 },
     historyActionBtnText: { fontSize: 12.5, lineHeight: 16, fontFamily: Fonts.poppinsSemiBold, color: t.textSecondary },
 
     emptyWrap: { alignItems: 'center', paddingTop: 80, paddingHorizontal: 32 },

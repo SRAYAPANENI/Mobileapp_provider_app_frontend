@@ -3,12 +3,13 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 import { Image } from 'expo-image';
 import { AlertTriangle, CheckCircle, ChevronLeft, MessageSquare, Navigation as NavIcon, Phone, Star, User, XCircle } from 'lucide-react-native';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Linking, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { showDialog } from '@/components/alert-host';
 import { ArrivalPanel, WaitResult } from '@/components/arrival-panel';
 import { CareJobPanel } from '@/components/care-job-panel';
+import { CareRecordCard, hasCareRecord } from '@/components/care-record';
 import { CustomerRatingSheet } from '@/components/customer-rating-sheet';
 import { DeliveryHandover } from '@/components/delivery-handover';
 import { ExtraWorkPanel } from '@/components/extra-work-panel';
@@ -181,6 +182,12 @@ export default function ServiceRoomScreen() {
               <ThemedText style={st.goneBtnText}>Close</ThemedText>
             </TouchableOpacity>
           </View>
+          {/* Done (or under review): what was handed over and every update — still theirs to see. */}
+          {!!jobId && hasCareRecord(detail) && (
+            <ScrollView style={st.goneRecord} contentContainerStyle={{ paddingBottom: bottomInset }}>
+              <CareRecordCard jobId={String(jobId)} />
+            </ScrollView>
+          )}
         </View>
       ) : (
         <KeyboardAwareScrollView
@@ -385,7 +392,13 @@ function StepPanel({ job, detail, refresh, setDetail, onComplete, onCustomerAbse
   );
 
   if (status === 'DISPUTED') {
-    return <ThemedText style={s.note}>This job is under review. Our team will get back to you within 24 hours.</ThemedText>;
+    return (
+      <>
+        <ThemedText style={s.note}>This job is under review. Our team will get back to you within 24 hours.</ThemedText>
+        {/* The photos are the record of how it was handed over — needed most now. */}
+        {hasCareRecord(detail) && <CareRecordCard jobId={job.id} />}
+      </>
+    );
   }
 
   // Priced up front (booked and paid): check-in, hand-over, updates, hand-back.
@@ -620,6 +633,7 @@ const st = StyleSheet.create({
   headerTitle: { fontSize: 18, lineHeight: 24, fontFamily: Fonts.poppinsBold, color: '#111827' },
   headerSub: { fontSize: 12, lineHeight: 17, fontFamily: Fonts.poppins, color: '#9CA3AF' },
   centre: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 16 },
+  goneRecord: { alignSelf: 'stretch', flexGrow: 0, maxHeight: '60%' },
   goneText: { fontSize: 15, lineHeight: 22, color: '#6B7280', textAlign: 'center', fontFamily: Fonts.poppins },
   goneBtn: { backgroundColor: '#FFCE48', paddingHorizontal: 24, paddingVertical: 10, borderRadius: 20 },
   goneBtnQuiet: { backgroundColor: '#F3F4F6' },

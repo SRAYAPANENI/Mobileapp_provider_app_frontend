@@ -2,6 +2,7 @@ import { useAppAlert } from '@/components/app-alert';
 import { Badge, C, jobStage, Monogram, Row, Section, u } from '@/components/business/ui';
 import { ThemedText } from '@/components/themed-text';
 import { CustomerComingCard } from '@/components/care-job-panel';
+import { CareRecordView } from '@/components/care-record';
 import { ThemedView } from '@/components/themed-view';
 import { Fonts } from '@/constants/theme';
 import { describeChatEvent, parseChatEvent } from '@/services/chat-events';
@@ -141,6 +142,9 @@ export default function BusinessJobScreen() {
                 );
               })}
             </Section>
+
+            {/* Left in the member's care: what was handed over, and every update since. */}
+            {!!job.care_record && <CareRecordView record={job.care_record} />}
 
             <Section title="Conversation">
               <View style={s.notice}>

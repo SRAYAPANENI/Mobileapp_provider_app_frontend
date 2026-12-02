@@ -1,4 +1,5 @@
 import { ArrivalPanel } from '@/components/arrival-panel';
+import { CareRecordCard, hasCareRecord } from '@/components/care-record';
 import { CareSheetCard } from '@/components/care-sheet-card';
 import { CodeHandoverForm } from '@/components/code-handover-form';
 import { DeliveryHandover } from '@/components/delivery-handover';
@@ -39,6 +40,8 @@ const when = (iso: string) => new Date(iso).toLocaleString([], { weekday: 'short
 // customer's code → complete. Each step is one card; only the next one shows.
 // Above them, what the customer said about what's in your care.
 export function CareJobPanel(props: Props) {
+  // Bumped when an update is sent: the record below reloads with it.
+  const [recordVersion, setRecordVersion] = useState(0);
   return (
     <View style={{ gap: 12 }}>
       {(!!props.job?.host_address || props.job?.host_lat != null) && (
@@ -56,7 +59,11 @@ export function CareJobPanel(props: Props) {
       {!!props.job && <CustomerComingCard jobId={props.job.id != null ? String(props.job.id) : null} title={props.job.title}
         watching={careTripOn(props.job)} />}
       {!!props.job && <CareSheetCard custody={props.job.shape?.custody} sheet={props.job.care_sheet} details={props.job.shape?.details} />}
-      <CareJobSteps {...props} />
+      <CareJobSteps {...props} onRecordChanged={() => setRecordVersion((v) => v + 1)} />
+      {/* What was handed over, and every update since — checked again at the hand-back. */}
+      {hasCareRecord(props.job) && (
+        <CareRecordCard jobId={String(props.job.id)} version={recordVersion} />
+      )}
     </View>
   );
 }
@@ -114,7 +121,7 @@ export function CustomerComingCard({ jobId, title, watching }: { jobId: string |
   );
 }
 
-function CareJobSteps({ job, getCoords, onChanged, onComplete, onCustomerAbsent, onMessage }: Props) {
+function CareJobSteps({ job, getCoords, onChanged, onComplete, onCustomerAbsent, onMessage, onRecordChanged }: Props & { onRecordChanged: () => void }) {
   const steps: string[] = job?.steps ?? [];
   const venue: string = job?.shape?.venue ?? 'CUSTOMER_PLACE';
   const paid = job?.payment_status === 'HELD' || job?.payment_status === 'PAID';
@@ -207,7 +214,7 @@ function CareJobSteps({ job, getCoords, onChanged, onComplete, onCustomerAbsent,
   const handedBack = !steps.includes('HANDBACK_CODE') || !!job.delivered_at;
   return (
     <View style={s.wrap}>
-      {steps.includes('PERIODIC_UPDATES') && !handedBack && <CareUpdates jobId={job.id} onMessage={onMessage} />}
+      {steps.includes('PERIODIC_UPDATES') && !handedBack && <CareUpdates jobId={job.id} onMessage={onMessage} onSent={onRecordChanged} />}
       {handedBack ? (
         <TouchableOpacity style={s.complete} onPress={onComplete}>
           <CheckCircle size={20} color="#fff" />
@@ -344,7 +351,7 @@ function PhotoStep({ title, body, max, confirmLabel, onSubmit, onDone, onMessage
 
 // At least one photo update a day while it's in your care — the customer is
 // told if one is very late (app/domain/care_updates.py).
-function CareUpdates({ jobId, onMessage }: { jobId: string; onMessage: Props['onMessage'] }) {
+function CareUpdates({ jobId, onMessage, onSent }: { jobId: string; onMessage: Props['onMessage']; onSent: () => void }) {
   const [last, setLast] = useState<string | null>(null);
   const [count, setCount] = useState(0);
   const load = () => {
@@ -365,7 +372,7 @@ function CareUpdates({ jobId, onMessage }: { jobId: string; onMessage: Props['on
       withNote
       confirmLabel="Send update"
       onSubmit={(shots, note) => SkoFyApi.jobs.postCareUpdate(jobId, note, shots)}
-      onDone={() => { onMessage('success', 'Sent', 'The customer can see your update.'); load(); }}
+      onDone={() => { onMessage('success', 'Sent', 'The customer can see your update.'); load(); onSent(); }}
       onMessage={onMessage}
     />
   );

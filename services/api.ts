@@ -905,7 +905,8 @@ export interface BusinessBoard {
   active: TeamActiveJob[];
   /** Paused from new jobs after giving up several. */
   paused_until?: string | null;
-  given_up?: { created_at: string; job_title: string | null; by_name: string | null }[];
+  /** Jobs given up, and members' no-shows, lateness, backing out or fault on the business's jobs. */
+  given_up?: { created_at: string; job_title: string | null; by_name: string | null; reason?: string }[];
   given_up_limit?: number;
 }
 /** The open jobs the business's lists show. One it withdrew from or was
@@ -927,6 +928,8 @@ export interface BusinessJobDetail {
   scheduled_at: string | null; worker_id: string | null; worker_name: string | null; address: string | null;
   venue?: string | null;
   timeline: { step: string; actor_role: string; actor_name: string | null; created_at: string; evidence: any }[];
+  /** Left in the member's care: the hand-over photos and updates (null until handed over). */
+  care_record?: CareRecord | null;
 }
 export interface BusinessEarnings {
   total_earned: number; pending: number; jobs_paid_out: number; owed_to_dodorez: number;
