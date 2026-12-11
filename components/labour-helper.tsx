@@ -1,6 +1,6 @@
 import { Text, TextInput } from '@/components/scaled-text';
 import { Fonts } from '@/constants/theme';
-import { SkoFyApi } from '@/services/api';
+import { SkoFyApi, forgetOnSignOut } from '@/services/api';
 import { Clock } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
@@ -20,6 +20,7 @@ function loadUsualRate(): Promise<number | null> {
 export function refreshUsualRate(): void {
   usualRate = null;
 }
+forgetOnSignOut(refreshUsualRate);   // another provider may sign in on this phone
 
 interface Props {
   partsTotal: number;

@@ -223,6 +223,19 @@ export default function ProfileScreen() {
   const [editBio, setEditBio] = useState('');
   const [editCity, setEditCity] = useState('');
   const [editYearsExp, setEditYearsExp] = useState('');
+  // What's saved: the edit form starts from it each time it opens, so
+  // changes left unsaved last time don't come back.
+  const savedEditRef = useRef<{ name: NameParts; email: string; bio: string; city: string; yearsExp: string } | null>(null);
+  const fillEditForm = () => {
+    const saved = savedEditRef.current;
+    if (!saved) return;
+    setEditName(saved.name);
+    setEditEmail(saved.email);
+    setEditBio(saved.bio);
+    setEditCity(saved.city);
+    setEditYearsExp(saved.yearsExp);
+  };
+  const openEditProfile = () => { fillEditForm(); setIsEditProfileOpen(true); };
   // Provider-set (or AI-suggested) pricing — self-typed here, or filled by
   // "Suggest for me" below, either way still freely editable before saving.
   const [isSavingProfile, setIsSavingProfile] = useState(false);
@@ -234,6 +247,16 @@ export default function ProfileScreen() {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  // However it closes (saved, Cancel, back, leaving the tab), what was typed goes with it.
+  const closePassword = () => {
+    setIsPasswordOpen(false);
+    setCurrentPassword('');
+    setNewPassword('');
+    setConfirmPassword('');
+    setShowCurrentPassword(false);
+    setShowNewPassword(false);
+    setShowConfirmPassword(false);
+  };
   const [isSavingPassword, setIsSavingPassword] = useState(false);
 
   // Earnings — real data from Stripe/the payments ledger, replacing the old
@@ -317,11 +340,11 @@ export default function ProfileScreen() {
       if (profile?.connect_onboarding_status) setConnectStatus(profile.connect_onboarding_status);
       if (profile?.background_check_status) setBackgroundCheckStatus(profile.background_check_status);
       if (profile?.license_verification_status) setLicenseStatus(profile.license_verification_status);
-      setEditName({ first: profile?.first_name ?? '', middle: profile?.middle_name ?? '', last: profile?.last_name ?? '' });
-      setEditEmail(email);
-      setEditBio(bio);
-      setEditCity(city);
-      setEditYearsExp(exp > 0 ? String(exp) : '');
+      savedEditRef.current = {
+        name: { first: profile?.first_name ?? '', middle: profile?.middle_name ?? '', last: profile?.last_name ?? '' },
+        email, bio, city, yearsExp: exp > 0 ? String(exp) : '',
+      };
+      fillEditForm();
     } catch {
       // non-fatal — keep whatever was last loaded
     }
@@ -519,7 +542,7 @@ export default function ProfileScreen() {
         if (isViewerOpen) { setIsViewerOpen(false); return true; }
         if (isJobHistoryOpen) { setIsJobHistoryOpen(false); return true; }
         if (isSettingsOpen) { setIsSettingsOpen(false); return true; }
-        if (isPasswordOpen) { setIsPasswordOpen(false); return true; }
+        if (isPasswordOpen) { closePassword(); return true; }
         return false; // let system handle (exit)
       };
       const subscription = BackHandler.addEventListener('hardwareBackPress', onBack);
@@ -548,7 +571,7 @@ export default function ProfileScreen() {
     setActiveProfileTab('profile');
     profileScrollRef.current?.scrollTo({ y: 0, animated: false });
     setIsSettingsOpen(false);
-    setIsPasswordOpen(false);
+    closePassword();
     setIsJobHistoryOpen(false);
     setIsEditProfileOpen(false);
     setIsEarningsModalOpen(false);
@@ -1000,13 +1023,7 @@ export default function ProfileScreen() {
     setIsSavingPassword(true);
     try {
       await SkoFyApi.auth.setPassword(newPassword, currentPassword);
-      setCurrentPassword('');
-      setNewPassword('');
-      setConfirmPassword('');
-      setShowCurrentPassword(false);
-      setShowNewPassword(false);
-      setShowConfirmPassword(false);
-      setIsPasswordOpen(false);
+      closePassword();
       showAlert('success', 'Password Updated', 'Your password has been changed successfully. Please log in again on any other device.');
     } catch (e: any) {
       showAlert('error', 'Failed', e?.message || 'Could not update password. Try again.');
@@ -1389,7 +1406,7 @@ export default function ProfileScreen() {
               card". Styled like the avatar's own edit badge for the same
               reason: a bare icon with no touch-target padding or
               background doesn't read as a button at all. */}
-          <TouchableOpacity style={styles.editProfileBtn} onPress={() => setIsEditProfileOpen(true)}>
+          <TouchableOpacity style={styles.editProfileBtn} onPress={openEditProfile}>
             <Edit2 size={15} color={themeColors.textSecondary} />
           </TouchableOpacity>
           <View style={styles.profileInfoRow}>
@@ -2012,7 +2029,7 @@ export default function ProfileScreen() {
 
               <TouchableOpacity
                 style={[styles.settingItem, { borderBottomWidth: 1, borderBottomColor: '#F3F4F6' }]}
-                onPress={() => { setIsSettingsOpen(false); setTimeout(() => setIsEditProfileOpen(true), 400); }}
+                onPress={() => { setIsSettingsOpen(false); setTimeout(openEditProfile, 400); }}
               >
                 <View style={styles.settingInfo}>
                   <Edit2 size={20} color="#6B7280" />
@@ -2298,7 +2315,7 @@ export default function ProfileScreen() {
       </Popup>
 
       {/* Change Password Modal */}
-      <Popup closeOn={isSavingPassword ? 'none' : 'back'} visible={isPasswordOpen} animationType="fade" transparent onClose={() => setIsPasswordOpen(false)}>
+      <Popup closeOn={isSavingPassword ? 'none' : 'back'} visible={isPasswordOpen} animationType="fade" transparent onClose={closePassword}>
         <KeyboardAvoidingView
           style={[styles.modalOverlay, { justifyContent: 'center', padding: 20 }]}
           behavior="padding"
@@ -2359,15 +2376,7 @@ export default function ProfileScreen() {
             <View style={[styles.modalActions, passwordFit.row]}>
               <TouchableOpacity
                 style={[[styles.actionBtn, styles.cancelBtn], passwordFit.button]}
-                onPress={() => {
-                  setIsPasswordOpen(false);
-                  setCurrentPassword('');
-                  setNewPassword('');
-                  setConfirmPassword('');
-                  setShowCurrentPassword(false);
-                  setShowNewPassword(false);
-                  setShowConfirmPassword(false);
-                }}
+                onPress={closePassword}
               >
                 <ThemedText onTextLayout={passwordFit.onLabelLayout} style={styles.cancelBtnText}>Cancel</ThemedText>
               </TouchableOpacity>
