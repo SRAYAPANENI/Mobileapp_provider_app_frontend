@@ -84,6 +84,10 @@ export function SkillPicker({
   const [failed, setFailed] = useState(false);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<string | null>(null);
+  // Opens fresh each time, however it was closed: no old search or category.
+  useEffect(() => {
+    if (visible) { setQuery(''); setCategory(null); }
+  }, [visible]);
 
   useEffect(() => {
     if (!visible || all) return;

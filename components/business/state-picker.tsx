@@ -41,11 +41,16 @@ export function StatePicker({ value, onChange, title = 'State registered in', in
     return [...hits].sort((a, b) => starts(a) - starts(b));
   }, [states.data, query]);
 
+  // Closed however it's closed, it opens fresh next time: no old search.
+  const close = () => {
+    setOpen(false);
+    setQuery('');
+  };
+
   const pick = (code: string) => {
     Keyboard.dismiss();
     onChange(code);
-    setOpen(false);
-    setQuery('');
+    close();
   };
 
   return (
@@ -57,7 +62,7 @@ export function StatePicker({ value, onChange, title = 'State registered in', in
         <ChevronDown size={18} color={C.muted} />
       </TouchableOpacity>
 
-      <Popup closeOn="outside" visible={open} transparent animationType="slide" onClose={() => setOpen(false)}
+      <Popup closeOn="outside" visible={open} transparent animationType="slide" onClose={close}
         statusBarTranslucent navigationBarTranslucent>
         {/* The sheet rides above the keyboard: typing "texas" left the
             list — Texas in it — behind the keyboard. The same as the app's
@@ -66,7 +71,7 @@ export function StatePicker({ value, onChange, title = 'State registered in', in
         <PopupCard style={[s.sheet, { paddingBottom: Math.max(insets.bottom, 16) }]}>
           <View style={s.header}>
             <ThemedText style={s.title}>{title}</ThemedText>
-            <TouchableOpacity onPress={() => setOpen(false)} hitSlop={10}><X size={22} color={C.ink} /></TouchableOpacity>
+            <TouchableOpacity onPress={close} hitSlop={10} accessibilityLabel="Close"><X size={22} color={C.ink} /></TouchableOpacity>
           </View>
           <View style={s.search}>
             <Search size={16} color={C.muted} />
