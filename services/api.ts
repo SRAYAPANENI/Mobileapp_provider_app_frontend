@@ -1672,6 +1672,37 @@ export const SkoFyApi = {
       form.append('lng', String(lng));
       return requestMultipart(`/jobs/${jobId}/delivery/photo`, form);
     },
+    /** Nobody will be home (docs/AI_CUSTOMER_AGENT_DESIGN.md §15): the order
+     * is left at the door — the drop-off photo stands in for the code. */
+    leaveAtDoor: async (jobId: string, lat: number, lng: number) => {
+      const form = new FormData();
+      form.append('lat', String(lat));
+      form.append('lng', String(lng));
+      return requestMultipart(`/jobs/${jobId}/nobody-home/leave-at-door`, form);
+    },
+
+    /** Nobody will be home: a photo at the place starts the work, in place of the code. */
+    arriveNobodyHome: async (jobId: string, photo: { uri: string; mimeType: string }, lat: number, lng: number) => {
+      const form = new FormData();
+      const ext = photo.mimeType.split('/')[1] || 'jpg';
+      form.append('photo', { uri: photo.uri, name: `arrival.${ext}`, type: photo.mimeType } as any);
+      form.append('lat', String(lat));
+      form.append('lng', String(lng));
+      return requestMultipart(`/jobs/${jobId}/nobody-home/arrive`, form);
+    },
+
+    /** Nobody will be home: photos of the finished work complete the job. */
+    finishNobodyHome: async (jobId: string, photos: { uri: string; mimeType: string }[], lat: number, lng: number) => {
+      const form = new FormData();
+      photos.forEach((p, i) => {
+        const ext = p.mimeType.split('/')[1] || 'jpg';
+        form.append('photos', { uri: p.uri, name: `after-${i}.${ext}`, type: p.mimeType } as any);
+      });
+      form.append('lat', String(lat));
+      form.append('lng', String(lng));
+      return requestMultipart(`/jobs/${jobId}/nobody-home/finish`, form);
+    },
+
     requestDeliveryCode: async (jobId: string) =>
       request(`/jobs/${jobId}/delivery/request-code`, { method: 'POST' }),
 

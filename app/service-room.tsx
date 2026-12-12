@@ -20,6 +20,7 @@ import { ReportIssueModal } from '@/components/report-issue-modal';
 import { CancelJobSheet } from '@/components/service-room/cancel-job-sheet';
 import { InspectionCode } from '@/components/service-room/inspection-code';
 import { InvoiceForm } from '@/components/service-room/invoice-form';
+import { NobodyHomeArrival, NobodyHomeFinish } from '@/components/service-room/nobody-home-step';
 import { PickupStep } from '@/components/service-room/pickup-step';
 import { roomStyles } from '@/components/service-room/styles';
 import { ThemedText } from '@/components/themed-text';
@@ -383,6 +384,9 @@ function StepPanel({ job, detail, refresh, setDetail, onComplete, onCustomerAbse
   const collected = isOrderCollected({ jobKind: job.jobKind, pickup_confirmed_at: detail?.pickup_confirmed_at });
   const showError = (title: string, message: string) => showDialog(title, message, undefined, { type: 'error' });
   const onRefresh = () => { void refresh(); };
+  // Nobody will be home (docs/AI_CUSTOMER_AGENT_DESIGN.md §15): photos stand in for the codes.
+  const nobodyHome = !!detail?.nobody_home;
+  const atCustomers = (detail?.shape?.venue ?? 'CUSTOMER_PLACE') === 'CUSTOMER_PLACE';
 
   const cancelButton = (
     <TouchableOpacity style={s.dangerBtn} onPress={collected ? onReport : onCancel}>
@@ -438,6 +442,7 @@ function StepPanel({ job, detail, refresh, setDetail, onComplete, onCustomerAbse
           photoUrl={detail?.dropoff_photo_url}
           onPhotoSaved={onRefresh}
           arrived={!!detail?.dropoff_arrived_at}
+          leaveAtDoor={nobodyHome}
         />
       </>
     );
@@ -449,11 +454,17 @@ function StepPanel({ job, detail, refresh, setDetail, onComplete, onCustomerAbse
         {/* A delivered trip: what waiting paid, now no clock is running. */}
         <WaitResult wait={detail?.trip_wait} />
         <ExtraWorkPanel jobId={job.id} onMessage={(kind, title, message) => showDialog(title, message, undefined, { type: kind })} />
-        <ThemedText style={s.note}>Please ensure you have finished all tasks before marking as completed.</ThemedText>
-        <TouchableOpacity style={s.primaryBtn} onPress={onComplete}>
-          <CheckCircle size={20} color="#fff" />
-          <ThemedText style={s.primaryBtnText}>Mark as Completed</ThemedText>
-        </TouchableOpacity>
+        {nobodyHome && atCustomers && !delivery ? (
+          <NobodyHomeFinish jobId={job.id} onFinished={onRefresh} onError={showError} />
+        ) : (
+          <>
+            <ThemedText style={s.note}>Please ensure you have finished all tasks before marking as completed.</ThemedText>
+            <TouchableOpacity style={s.primaryBtn} onPress={onComplete}>
+              <CheckCircle size={20} color="#fff" />
+              <ThemedText style={s.primaryBtnText}>Mark as Completed</ThemedText>
+            </TouchableOpacity>
+          </>
+        )}
       </>
     );
   }
@@ -517,13 +528,15 @@ function StepPanel({ job, detail, refresh, setDetail, onComplete, onCustomerAbse
         <ArrivalPanel
           jobId={job.id}
           arrivedAt={detail?.arrived_at}
-          customerExpected={(detail?.shape?.venue ?? 'CUSTOMER_PLACE') === 'CUSTOMER_PLACE'}
+          customerExpected={atCustomers && !nobodyHome}
           getCoords={currentPosition}
           onArrived={onRefresh}
           onCustomerAbsent={onCustomerAbsent}
           onError={showError}
         />
-        <InspectionCode jobId={job.id} onVerified={onRefresh} arrived={!!detail?.arrived_at} />
+        {nobodyHome && atCustomers
+          ? <NobodyHomeArrival jobId={job.id} onStarted={onRefresh} onError={showError} />
+          : <InspectionCode jobId={job.id} onVerified={onRefresh} arrived={!!detail?.arrived_at} />}
         {cancelButton}
       </>
     );

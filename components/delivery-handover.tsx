@@ -7,7 +7,7 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { shrinkPhoto } from '@/services/photo';
 import * as Location from 'expo-location';
-import { Camera, CheckCircle2, Lock } from 'lucide-react-native';
+import { Camera, CheckCircle2, Home, Lock } from 'lucide-react-native';
 import React, { useState } from 'react';
 import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from 'react-native';
 
@@ -16,7 +16,7 @@ import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from 'react-nat
 // photographed at the drop-off first — what was handed over, kept with the
 // job — then the customer's code, done. The server checks the code and that
 // the phone is at the right place (app/services/delivery_service.py).
-export function DeliveryHandover({ jobId, onDelivered, recipientName, kind = 'delivery', photoUrl, onPhotoSaved, arrived = true }: {
+export function DeliveryHandover({ jobId, onDelivered, recipientName, kind = 'delivery', photoUrl, onPhotoSaved, arrived = true, leaveAtDoor = false }: {
   jobId: string; onDelivered: () => void;
   /** Sent by the customer: who receives it — the customer sends them the code. */
   recipientName?: string | null;
@@ -27,6 +27,9 @@ export function DeliveryHandover({ jobId, onDelivered, recipientName, kind = 'de
   /** A delivery: "I'm at the drop-off" recorded. Until then the photo — and
    * so the code, which comes after it — stay locked (the server refuses both). */
   arrived?: boolean;
+  /** Nobody will be home (docs/AI_CUSTOMER_AGENT_DESIGN.md §15): the customer
+   * agreed it's left at the door — the photo there stands in for the code. */
+  leaveAtDoor?: boolean;
 }) {
   const care = kind === 'care';
   const locked = !care && !arrived;
@@ -34,6 +37,7 @@ export function DeliveryHandover({ jobId, onDelivered, recipientName, kind = 'de
   // What's shown: the photo just taken, else the one saved before (a reopened screen).
   const [taken, setTaken] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const shown = taken ?? photoUrl ?? null;
 
   const takePhoto = async () => {
@@ -69,6 +73,27 @@ export function DeliveryHandover({ jobId, onDelivered, recipientName, kind = 'de
     }
   };
 
+  const leave = async () => {
+    setLeaving(true);
+    try {
+      const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }).catch(() => null);
+      if (!loc) {
+        appAlert.show('error', 'Location needed', 'Turn on location — it can only be left at the drop-off.');
+        return;
+      }
+      await SkoFyApi.jobs.leaveAtDoor(jobId, loc.coords.latitude, loc.coords.longitude);
+      onDelivered();
+    } catch (err: any) {
+      appAlert.show(
+        err?.error_code === 'NOT_AT_LOCATION' ? 'warning' : 'error',
+        err?.error_code === 'NOT_AT_LOCATION' ? 'Too Far From the Drop-off' : 'Could Not Finish',
+        err?.message ?? 'Please try again.',
+      );
+    } finally {
+      setLeaving(false);
+    }
+  };
+
   const photoStep = !care && (
     <View style={s.wrap}>
       <View style={s.header}>
@@ -76,9 +101,13 @@ export function DeliveryHandover({ jobId, onDelivered, recipientName, kind = 'de
         <Text style={s.title}>Photo of the order</Text>
       </View>
       <Text style={s.body}>
-        {shown
-          ? 'Saved with the job. Retake it if it doesn’t show the order clearly.'
-          : 'At the drop-off, take a photo that shows the order as you hand it over. It’s kept with the job.'}
+        {leaveAtDoor
+          ? shown
+            ? 'Saved with the job — the customer sees it. Retake it if the order and the door aren’t both clear.'
+            : 'Nobody will be home: the customer agreed it’s left at the door. Take a photo that shows the order at their door.'
+          : shown
+            ? 'Saved with the job. Retake it if it doesn’t show the order clearly.'
+            : 'At the drop-off, take a photo that shows the order as you hand it over. It’s kept with the job.'}
       </Text>
       {shown && <Image source={{ uri: shown }} style={s.preview} contentFit="cover" />}
       <TouchableOpacity style={[s.secondary, (saving || locked) && s.dim]} onPress={takePhoto} disabled={saving || locked}>
@@ -97,7 +126,17 @@ export function DeliveryHandover({ jobId, onDelivered, recipientName, kind = 'de
   return (
     <>
       {photoStep}
-      {(care || (shown && !locked)) && (
+      {leaveAtDoor && !care && shown && !locked && (
+        <TouchableOpacity style={[s.primary, leaving && s.dim]} onPress={leave} disabled={leaving}>
+          {leaving ? <ActivityIndicator color="#fff" /> : (
+            <>
+              <Home size={18} color="#fff" />
+              <Text style={s.primaryText}>Left at the Door</Text>
+            </>
+          )}
+        </TouchableOpacity>
+      )}
+      {!(leaveAtDoor && !care) && (care || (shown && !locked)) && (
         <CodeHandoverForm
           title={care ? 'Hand it back' : 'Hand over the order'}
           body={care
@@ -133,4 +172,9 @@ const s = StyleSheet.create({
   },
   secondaryText: { fontSize: 14, fontFamily: Fonts.poppinsSemiBold, color: '#111827' },
   dim: { opacity: 0.6 },
+  primary: {
+    height: 52, borderRadius: 14, backgroundColor: '#16A34A', marginBottom: 14,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+  },
+  primaryText: { fontSize: 15, fontFamily: Fonts.poppinsBold, color: '#fff' },
 });
