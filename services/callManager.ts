@@ -14,6 +14,7 @@ import { SkoFyApi, TokenStore, getFreshAccessToken } from './api';
 import { isScreenInFront, openScreen } from './openScreens';
 import { AppLock } from './appLock';
 import { stopAppConfigSocket } from './app-config-socket';
+import { jobsChanged } from './queries/invalidate';
 
 // Android-only native module (see CallStyleModule.kt/CallActionModule.kt) that
 // shows the incoming-call notification using NotificationCompat.CallStyle —
@@ -1614,6 +1615,15 @@ export async function signOutDevice(): Promise<void> {
 // and calls and notifications would silently stop.
 let pushCleanup: Promise<void> | null = null;
 
+/** Any push about a job reloads the job lists. True for the silent
+ * "applications_changed" (the customer turned them down): nothing to show —
+ * the list itself now says "Not selected". */
+function refreshJobLists(data: Record<string, unknown> | undefined): boolean {
+  if (!data?.job_id) return false;
+  jobsChanged();
+  return data.type === 'applications_changed';
+}
+
 export function registerBackgroundHandler() {
   messaging().setBackgroundMessageHandler(async (remoteMessage) => {
     // Nobody logged in: never ring or notify, and stop this token for good.
@@ -1621,6 +1631,7 @@ export function registerBackgroundHandler() {
       await messaging().deleteToken().catch(() => {});
       return;
     }
+    if (refreshJobLists(remoteMessage.data)) return;
     if (remoteMessage.data?.type === 'call_cancelled') {
       handleCallCancelled(remoteMessage.data.job_id as string, (remoteMessage.data.caller_name as string) || 'them');
       return;
@@ -1813,6 +1824,7 @@ export function initCallManager() {
 
   messaging().onMessage(async (remoteMessage) => {
     if (!(await hasSession())) return;
+    if (refreshJobLists(remoteMessage.data)) return;
     if (remoteMessage.data?.type === 'call_cancelled') {
       handleCallCancelled(remoteMessage.data.job_id as string, (remoteMessage.data.caller_name as string) || 'them');
       return;

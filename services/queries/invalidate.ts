@@ -18,6 +18,14 @@ const AFFECTS: { prefix: string; keys: readonly (readonly string[])[] }[] = [
 // "offline" back on the switch.
 const NO_READ_BACK = ['/providers/me/location'];
 
+/** A push about one of their jobs (hired, cancelled, turned down, a new
+ * one): the job lists reload now — on screen at once, otherwise as soon as
+ * one is opened — instead of waiting for the 15-second poll, which runs only
+ * while Home is in view. */
+export function jobsChanged() {
+  queryClient.invalidateQueries({ queryKey: qk.jobs.all });
+}
+
 export function afterWrite(endpoint: string, method: string | undefined) {
   if (!method || method.toUpperCase() === 'GET') return;
   const path = endpoint.split('?')[0];
