@@ -25,7 +25,8 @@ type Line = { name: string; quantity: string; unit_cost: string };
 
 const WORDS: Record<InvoiceKind, { line: string; add: string; notes: string }> = {
   remote: { line: 'Material', add: '+ Add Material', notes: 'What did you do? (optional)' },
-  inspected: { line: 'Material', add: '+ Add Material', notes: 'What did you inspect? (optional)' },
+  // The inspection report already says what was found: here, the price.
+  inspected: { line: 'Material', add: '+ Add Material', notes: 'What does this price cover? (optional)' },
   pickup: { line: 'Item', add: '+ Add Item', notes: 'What did you do? (optional)' },
 };
 
