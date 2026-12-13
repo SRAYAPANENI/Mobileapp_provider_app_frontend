@@ -23,6 +23,7 @@ import { InvoiceForm } from '@/components/service-room/invoice-form';
 import { NobodyHomeArrival, NobodyHomeFinish } from '@/components/service-room/nobody-home-step';
 import { PickupStep } from '@/components/service-room/pickup-step';
 import { roomStyles } from '@/components/service-room/styles';
+import { VisitFeeWait } from '@/components/service-room/visit-fee-wait';
 import { ThemedText } from '@/components/themed-text';
 import { Fonts } from '@/constants/theme';
 import { useBottomInset } from '@/hooks/use-bottom-inset';
@@ -511,12 +512,28 @@ function StepPanel({ job, detail, refresh, setDetail, onComplete, onCustomerAbse
     );
   }
 
+  // The visiting fee isn't paid yet (the server says false only for a visit
+  // started by a code, and refuses the code till then): nothing to do at the
+  // door until it is — no setting off, no code boxes that can only fail.
+  const feeUnpaid = status === 'ACCEPTED' && detail?.visit_fee_paid === false;
+
   if (status === 'ACCEPTED' && detail?.shape?.venue === 'PROVIDER_PLACE') {
     // At the provider's own place: they're home — no "I'm here"; the customer
     // comes and shows their code (the server's check-in code for a quoted job).
     return (
       <>
-        <InspectionCode jobId={job.id} onVerified={onRefresh} arrived atYourPlace />
+        {feeUnpaid
+          ? <VisitFeeWait fee={detail?.inspection_fee} atYourPlace />
+          : <InspectionCode jobId={job.id} onVerified={onRefresh} arrived atYourPlace />}
+        {cancelButton}
+      </>
+    );
+  }
+
+  if (status === 'ACCEPTED' && feeUnpaid && !detail?.arrived_at) {
+    return (
+      <>
+        <VisitFeeWait fee={detail?.inspection_fee} />
         {cancelButton}
       </>
     );
@@ -525,6 +542,8 @@ function StepPanel({ job, detail, refresh, setDetail, onComplete, onCustomerAbse
   if (status === 'ACCEPTED') {
     return (
       <>
+        {/* Already said "I'm here" before it was paid: the wait stays, the code waits. */}
+        {feeUnpaid && <VisitFeeWait fee={detail?.inspection_fee} />}
         <ArrivalPanel
           jobId={job.id}
           arrivedAt={detail?.arrived_at}
@@ -536,7 +555,7 @@ function StepPanel({ job, detail, refresh, setDetail, onComplete, onCustomerAbse
         />
         {nobodyHome && atCustomers
           ? <NobodyHomeArrival jobId={job.id} onStarted={onRefresh} onError={showError} />
-          : <InspectionCode jobId={job.id} onVerified={onRefresh} arrived={!!detail?.arrived_at} />}
+          : !feeUnpaid && <InspectionCode jobId={job.id} onVerified={onRefresh} arrived={!!detail?.arrived_at} />}
         {cancelButton}
       </>
     );

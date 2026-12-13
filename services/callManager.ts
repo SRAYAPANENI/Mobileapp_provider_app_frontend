@@ -732,6 +732,8 @@ function extraParams(data: Record<string, unknown>): Record<string, string> | un
   if (data.type === 'skill_test_update') return { section: 'verification' };
   if (EARNINGS_UPDATES.has(data.type as string)) return { section: 'earnings' };
   if (data.type === 'customer_on_way' && data.job_id) return { jobId: String(data.job_id) };
+  // The visiting fee paid: their job, to set off (or open the code once there).
+  if (data.type === 'visit_fee_paid' && data.job_id) return { jobId: String(data.job_id) };
   return undefined;
 }
 
