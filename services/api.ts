@@ -1178,6 +1178,8 @@ export interface AgentQuoteDraft {
   asked_why: string | null;
   range_low: number | null;
   range_high: number | null;
+  /** What to call it: their own Rez's name, or "Team Rez" on a team's job. */
+  name?: string;
 }
 
 export interface AgentOutcome {

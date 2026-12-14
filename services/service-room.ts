@@ -45,6 +45,21 @@ export function openServiceRoom(jobId: string, options?: { replaceCurrent?: bool
   else router.push(href);
 }
 
+// ── Rez's quote, as it arrives ─────────────────────────────────────────────
+// Rez prices the job a few seconds after the report is sent (a background
+// task): the form is usually open by then, so the push tells it to read again.
+
+const quoteListeners = new Set<(jobId: string) => void>();
+
+export function rezQuoteChanged(jobId: string): void {
+  quoteListeners.forEach((fn) => fn(jobId));
+}
+
+export function onRezQuote(fn: (jobId: string) => void): () => void {
+  quoteListeners.add(fn);
+  return () => { quoteListeners.delete(fn); };
+}
+
 // ── What happened in the room, for the dashboard ───────────────────────────
 // The dashboard keeps the provider's job lock, the GPS streaming for the job
 // underway and the rating sheet; it hears here when a job moved on.

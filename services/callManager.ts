@@ -3,7 +3,7 @@ import notifee, { AndroidForegroundServiceType, AndroidImportance, AndroidStyle,
 import { showDialog } from '@/components/alert-host';
 import messaging from '@react-native-firebase/messaging';
 import { router } from 'expo-router';
-import { openDashboardTab, openServiceRoom } from '@/services/service-room';
+import { openDashboardTab, openServiceRoom, rezQuoteChanged } from '@/services/service-room';
 import * as SecureStore from 'expo-secure-store';
 import { AppRegistry, AppState, Linking, NativeEventEmitter, NativeModules, Platform } from 'react-native';
 import RNCallKeep from 'react-native-callkeep';
@@ -1672,7 +1672,17 @@ export function registerBackgroundHandler() {
     }
     // The provider's agent found a job, or has a view on a direct request: that job.
     // Hands-off: it applied, or drafted / sent / handled a quote — that job.
-    if (remoteMessage.data?.type === 'agent_acted' || remoteMessage.data?.type === 'agent_quote') {
+    // Its quote (drafted, sent, kept for them): where the quote is — the job's Service Room.
+    if (remoteMessage.data?.type === 'agent_quote') {
+      await showJobUpdateNotification(
+        remoteMessage.data.job_id as string,
+        (remoteMessage.data.title as string) || 'Rez priced your job',
+        (remoteMessage.data.body as string) || 'Tap to check it.',
+        '/service-room',
+      );
+      return;
+    }
+    if (remoteMessage.data?.type === 'agent_acted') {
       await showJobUpdateNotification(
         remoteMessage.data.job_id as string,
         (remoteMessage.data.title as string) || 'Rez did something for you',
@@ -1885,6 +1895,10 @@ export function initCallManager() {
 
   messaging().onMessage(async (remoteMessage) => {
     if (REZ_PUSH_TYPES.has(remoteMessage.data?.type as string)) syncRezBoard().catch(() => {});
+    // A quote it drafted: the open Service Room's form shows it now, not on reopening.
+    if (remoteMessage.data?.type === 'agent_quote' && remoteMessage.data?.job_id) {
+      rezQuoteChanged(String(remoteMessage.data.job_id));
+    }
     if (!(await hasSession())) return;
     if (refreshJobLists(remoteMessage.data)) return;
     if (remoteMessage.data?.type === 'call_cancelled') {
@@ -1912,7 +1926,17 @@ export function initCallManager() {
     }
     // The provider's agent found a job, or has a view on a direct request: that job.
     // Hands-off: it applied, or drafted / sent / handled a quote — that job.
-    if (remoteMessage.data?.type === 'agent_acted' || remoteMessage.data?.type === 'agent_quote') {
+    // Its quote (drafted, sent, kept for them): where the quote is — the job's Service Room.
+    if (remoteMessage.data?.type === 'agent_quote') {
+      await showJobUpdateNotification(
+        remoteMessage.data.job_id as string,
+        (remoteMessage.data.title as string) || 'Rez priced your job',
+        (remoteMessage.data.body as string) || 'Tap to check it.',
+        '/service-room',
+      );
+      return;
+    }
+    if (remoteMessage.data?.type === 'agent_acted') {
       await showJobUpdateNotification(
         remoteMessage.data.job_id as string,
         (remoteMessage.data.title as string) || 'Rez did something for you',

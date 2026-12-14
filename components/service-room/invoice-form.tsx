@@ -8,6 +8,7 @@ import { KeepPreview } from '@/components/keep-preview';
 import { LabourHelper } from '@/components/labour-helper';
 import { ThemedText } from '@/components/themed-text';
 import { AgentQuoteDraft, SkoFyApi } from '@/services/api';
+import { onRezQuote } from '@/services/service-room';
 import { roomStyles as s } from './styles';
 
 // The provider's invoice to the customer: the parts or items, the amount, what
@@ -25,6 +26,10 @@ import { roomStyles as s } from './styles';
 export type InvoiceKind = 'remote' | 'inspected' | 'pickup';
 
 type Line = { name: string; quantity: string; unit_cost: string };
+
+// Waiting for Rez's quote after the report: every 5 s for the first minute.
+const QUOTE_WAIT_MS = 5_000;
+const QUOTE_WAIT_TRIES = 12;
 
 const WORDS: Record<InvoiceKind, { line: string; add: string; notes: string }> = {
   remote: { line: 'Material', add: '+ Add Material', notes: 'What did you do? (optional)' },
@@ -57,18 +62,30 @@ export function InvoiceForm({ jobId, kind, buyingForCustomer = false, onSent }: 
   const filled = useRef<string | null>(null);
   const autoStopped = useRef(false);
   const snapshot = () => JSON.stringify([amount, notes, lines]);
+  // It's written a few seconds after the report is sent, usually with this form
+  // already open: read again when its push comes, and — in case the push is
+  // late or the app was just reopened — every few seconds for the first minute.
+  const hasRez = rez != null;
   useEffect(() => {
     if (kind !== 'inspected') return;
     let live = true;
-    SkoFyApi.agent.quoteFor(jobId).then((q) => {
+    const read = () => SkoFyApi.agent.quoteFor(jobId).then((q) => {
       if (!live || !q) return;
       setRez(q);
       setAmount((a) => a || String(q.amount));
       setNotes((n) => n || q.notes || '');
       setLines((l) => (l.length ? l : q.materials.map((m) => ({ name: m.name, quantity: String(m.quantity), unit_cost: String(m.unit_cost) }))));
     }).catch(() => {});
-    return () => { live = false; };
-  }, [jobId, kind]);
+    void read();
+    const off = onRezQuote((id) => { if (id === jobId) void read(); });
+    let tries = 0;
+    const poll = hasRez ? null : setInterval(() => {
+      tries += 1;
+      if (tries > QUOTE_WAIT_TRIES) { if (poll) clearInterval(poll); return; }
+      void read();
+    }, QUOTE_WAIT_MS);
+    return () => { live = false; off(); if (poll) clearInterval(poll); };
+  }, [jobId, kind, hasRez]);
 
   useEffect(() => {
     if (rez?.status !== 'QUEUED') { filled.current = null; return; }
@@ -98,7 +115,7 @@ export function InvoiceForm({ jobId, kind, buyingForCustomer = false, onSent }: 
     try {
       await SkoFyApi.agent.stopQuote(jobId);
       setRez((q) => (q ? { ...q, status: 'STOPPED', send_at: null,
-        asked_why: byEditing ? 'You changed it, so Rez won’t send it.' : q.asked_why } : q));
+        asked_why: byEditing ? `You changed it, so ${q.name ?? 'Rez'} won’t send it.` : q.asked_why } : q));
     } catch (err: any) {
       showDialog('Too late to stop', err?.message ?? 'Please check the job.', undefined, { type: 'error' });
     } finally {
@@ -138,7 +155,7 @@ export function InvoiceForm({ jobId, kind, buyingForCustomer = false, onSent }: 
         <View style={r.box}>
           <View style={r.head}>
             <Sparkles size={15} color="#B45309" />
-            <ThemedText style={r.title}>Rez priced it at ${rez.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}</ThemedText>
+            <ThemedText style={r.title}>{rez.name ?? 'Rez'} priced it at ${rez.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}</ThemedText>
           </View>
           <ThemedText style={r.why}>{rez.why}</ThemedText>
           {rez.range_low != null && rez.range_high != null && (

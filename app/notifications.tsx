@@ -189,8 +189,11 @@ export default function NotificationsScreen() {
       case 'new_job':
       case 'agent_pick':
       case 'agent_acted':
-      case 'agent_quote':
         openScreen('/job-details', item.job_id, { id: item.job_id });
+        break;
+      // Its quote is in the job's Service Room.
+      case 'agent_quote':
+        openUpdate('/service-room', item.job_id);
         break;
       case 'team_agent_pick':
       case 'team_agent_swap':
