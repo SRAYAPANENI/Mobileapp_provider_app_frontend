@@ -13,7 +13,7 @@ import { usePullRefresh } from '@/hooks/use-pull-refresh';
 import { ProviderAgentPick, ProviderAgentSettings, SkoFyApi } from '@/services/api';
 import { syncRezBoard } from '@/services/rezBoard';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { CalendarClock, ChevronLeft, MessageSquareText, Pause, Play, Power, Sparkles, Target, TrendingUp } from 'lucide-react-native';
+import { Bot, CalendarClock, ChevronLeft, MessageSquareText, Pause, Play, Power, Sparkles, Target, TrendingUp } from 'lucide-react-native';
 import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, StatusBar, StyleSheet, TouchableOpacity, View } from 'react-native';
 
@@ -152,7 +152,7 @@ export default function AgentScreen() {
           <View style={s.hero}>
             <View style={s.heroRow}>
               <View style={[s.orb, settings.enabled && s.orbOn]}>
-                <Sparkles size={26} color={settings.enabled ? '#111827' : '#9CA3AF'} />
+                <Bot size={28} color={settings.enabled ? '#111827' : '#9CA3AF'} strokeWidth={2.2} />
               </View>
               <View style={{ flex: 1 }}>
                 <ThemedText style={s.kicker}>Your AI work assistant</ThemedText>

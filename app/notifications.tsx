@@ -22,7 +22,7 @@ import {
   MessageSquare,
   Phone,
   PlayCircle,
-  Sparkles,
+  Bot,
   Star,
   XCircle,
   Zap,
@@ -62,7 +62,7 @@ function getTypeStyles(type: string) {
     case 'agent_quote':
     case 'team_agent_pick':
     case 'team_agent_swap':
-      return { icon: Sparkles, color: '#111827', bg: '#FFF7D6' };
+      return { icon: Bot, color: '#111827', bg: '#FFF7D6' };
     case 'hired':
       return { icon: CheckCircle2, color: '#10B981', bg: '#ECFDF5' };
     case 'job_cancelled':
