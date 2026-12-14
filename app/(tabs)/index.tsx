@@ -18,6 +18,7 @@ import { useAvailability, useJobAlerts, useMySkills, useProviderProfile, useSetA
 import { useAppConfig } from '@/services/queries/app-config';
 import TermsUpdatedBanner from '@/components/terms-updated-banner';
 import PausedBanner from '@/components/paused-banner';
+import { AgentHomeCard } from '@/components/agent/agent-home-card';
 import ScheduledMaintenanceBanner from '@/components/scheduled-maintenance-banner';
 import {
   Clock,
@@ -738,8 +739,11 @@ export default function DashboardScreen() {
     }
   }, [inboundFeed.jobs, activeQuery.data, inboundQuery.isError, activeQuery.isError, applyJobs]);
 
+  // Pulled down: the agent's card looks again too.
+  const [agentKey, setAgentKey] = useState(0);
   const onRefresh = React.useCallback(async () => {
     setRefreshing(true);
+    setAgentKey((k) => k + 1);
     refreshBusiness();
     await loadJobs();
     setRefreshing(false);
@@ -1765,6 +1769,8 @@ const filteredJobs = jobs.filter((job) => {
           />
         }
       >
+        {/* Their own agent: jobs it picked, or an offer to turn it on (AI_PROVIDER_AGENT_DESIGN.md). */}
+        {!teamMode && !offline && <AgentHomeCard reloadKey={agentKey} />}
         {teamMode ? (
           <TeamPanel state={myBusiness} />
         ) : offline ? (

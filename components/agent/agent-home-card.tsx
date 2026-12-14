@@ -1,0 +1,70 @@
+import { ThemedText } from '@/components/themed-text';
+import { Fonts } from '@/constants/theme';
+import { SkoFyApi } from '@/services/api';
+import { router, useFocusEffect } from 'expo-router';
+import { ChevronRight, Sparkles } from 'lucide-react-native';
+import React, { useCallback, useState } from 'react';
+import { StyleSheet, TouchableOpacity, View } from 'react-native';
+
+type State = { name: string; enabled: boolean; available: boolean; picks: number };
+
+// The way to the provider's agent from home (docs/AI_PROVIDER_AGENT_DESIGN.md
+// §4): how many jobs it picked, or an offer to turn it on. Hidden if it
+// can't load — home never waits on it.
+export function AgentHomeCard({ reloadKey }: { reloadKey?: number }) {
+  const [state, setState] = useState<State | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const settings = await SkoFyApi.agent.settings();
+      const picks = settings.enabled ? (await SkoFyApi.agent.picks()).length : 0;
+      setState({ name: settings.name, enabled: settings.enabled, available: settings.available, picks });
+    } catch {
+      setState(null);
+    }
+  }, []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useFocusEffect(useCallback(() => { load(); }, [load, reloadKey]));
+
+  if (!state || !state.available) return null;
+  const { name, enabled, picks } = state;
+  const line = !enabled ? `Let ${name} find jobs that fit you while you work`
+    : picks ? `${picks} job${picks === 1 ? '' : 's'} picked for you`
+      : 'On · watching new jobs for you';
+
+  return (
+    <TouchableOpacity style={s.card} activeOpacity={0.85} accessibilityRole="button"
+      accessibilityLabel={`${name}: ${line}`}
+      onPress={() => router.push({ pathname: '/agent', params: picks ? { tab: 'picks' } : {} } as any)}>
+      <View style={[s.orb, enabled && s.orbOn]}>
+        <Sparkles size={18} color={enabled ? '#111827' : '#FFCE48'} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <ThemedText style={s.name}>{name}</ThemedText>
+        <ThemedText style={s.line} numberOfLines={2}>{line}</ThemedText>
+      </View>
+      {picks > 0 ? (
+        <View style={s.badge}><ThemedText style={s.badgeText}>{picks}</ThemedText></View>
+      ) : !enabled ? (
+        <View style={s.turnOn}><ThemedText style={s.turnOnText}>Turn on</ThemedText></View>
+      ) : (
+        <ChevronRight size={18} color="#9CA3AF" />
+      )}
+    </TouchableOpacity>
+  );
+}
+
+const s = StyleSheet.create({
+  card: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 16, marginTop: 12,
+    padding: 14, borderRadius: 18, backgroundColor: '#111827',
+  },
+  orb: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: '#1F2937' },
+  orbOn: { backgroundColor: '#FFCE48' },
+  name: { fontSize: 14.5, lineHeight: 20, fontFamily: Fonts.poppinsBold, color: '#FFFFFF' },
+  line: { fontSize: 12.5, lineHeight: 17, fontFamily: Fonts.poppins, color: '#D1D5DB' },
+  badge: { minWidth: 26, height: 26, borderRadius: 13, paddingHorizontal: 7, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFCE48' },
+  badgeText: { fontSize: 13, lineHeight: 17, fontFamily: Fonts.poppinsBold, color: '#111827' },
+  turnOn: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 999, backgroundColor: '#FFCE48' },
+  turnOnText: { fontSize: 12, lineHeight: 16, fontFamily: Fonts.poppinsBold, color: '#111827' },
+});

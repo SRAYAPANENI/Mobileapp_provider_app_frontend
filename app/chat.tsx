@@ -18,6 +18,7 @@ import { useAppConfig } from '@/services/queries/app-config';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, BackHandler, FlatList, Keyboard, Linking, Modal, Platform, ScrollView, StyleSheet, TouchableOpacity, Vibration, View } from 'react-native';
 import { Text, TextInput } from '@/components/scaled-text';
+import { AgentDraftChip, useAgentDraft } from '@/components/agent/agent-draft-chip';
 import { OffAppNote } from '@/components/off-app-note';
 // The keyboard-controller version: works with KeyboardProvider (app/_layout.tsx)
 // on Android — React Native's own one shifted the layout as the keyboard
@@ -144,6 +145,10 @@ export default function ChatScreen() {
   const themeColors = Colors[colorScheme];
   const styles = React.useMemo(() => makeStyles(themeColors), [colorScheme]);
   const [inputText, setInputText] = useState('');
+  // Their agent's suggested reply to the customer's last message (AI_PROVIDER_AGENT_DESIGN.md).
+  const agentDraft = useAgentDraft(jobId);
+  const agentDraftSocket = useRef(agentDraft.onSocket);
+  agentDraftSocket.current = agentDraft.onSocket;
   const [myUserId, setMyUserId] = useState<string | null>(null);
   const myUserIdRef = useRef<string | null>(null);
   useEffect(() => { myUserIdRef.current = myUserId; }, [myUserId]);
@@ -809,6 +814,7 @@ export default function ChatScreen() {
       ws.onmessage = async (event) => {
         try {
           const data = JSON.parse(event.data);
+          if (agentDraftSocket.current(data)) return;
           if (data.type === 'chat_message') {
             setMessages(prev => [...prev, data.payload]);
             if (data.payload?.message_type === 'SYSTEM') refreshJobStatusRef.current();
@@ -1001,6 +1007,8 @@ export default function ChatScreen() {
     if (text === '' || !jobId) return;
     sentTyping();
     setInputText('');
+    // They answered in their own words: the suggestion isn't wanted now.
+    agentDraft.resolve(false);
     Keyboard.dismiss();
     try {
       const sent: any = await SkoFyApi.chat.send(jobId, text);
@@ -1166,6 +1174,11 @@ export default function ChatScreen() {
       />
       )}
 
+      {contactOpen && agentDraft.draft && !inputText.trim() && (
+        <AgentDraftChip draft={agentDraft.draft} name={agentDraft.name}
+          onUse={() => { setInputText(agentDraft.draft?.text ?? ''); agentDraft.resolve(true); }}
+          onDismiss={() => agentDraft.resolve(false)} />
+      )}
       {contactOpen ? (
         <View style={padBottom(styles.inputContainer, bottomInset)}>
           <TextInput

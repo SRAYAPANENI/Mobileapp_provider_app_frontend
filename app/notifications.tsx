@@ -22,6 +22,7 @@ import {
   MessageSquare,
   Phone,
   PlayCircle,
+  Sparkles,
   Star,
   XCircle,
   Zap,
@@ -55,6 +56,8 @@ function getTypeStyles(type: string) {
   switch (type) {
     case 'new_job':
       return { icon: Briefcase, color: '#FFCE48', bg: '#FFFDE7' };
+    case 'agent_pick':
+      return { icon: Sparkles, color: '#111827', bg: '#FFF7D6' };
     case 'hired':
       return { icon: CheckCircle2, color: '#10B981', bg: '#ECFDF5' };
     case 'job_cancelled':
@@ -176,6 +179,7 @@ export default function NotificationsScreen() {
     switch (item.notif_type) {
       // That job, to read and apply (it says so if it's gone since).
       case 'new_job':
+      case 'agent_pick':
         openScreen('/job-details', item.job_id, { id: item.job_id });
         break;
       case 'hired':

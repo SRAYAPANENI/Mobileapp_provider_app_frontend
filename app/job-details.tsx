@@ -2,6 +2,7 @@ import { CareSheetCard } from '@/components/care-sheet-card';
 import { OfflineScreen, useOfflinePage } from '@/components/offline-gate';
 import { AppAlert } from '@/components/app-alert';
 import { showDialog } from '@/components/alert-host';
+import { AgentJobView } from '@/components/agent/agent-job-view';
 import { purchaseSummary } from '@/services/pickupDelivery';
 import { severalSkillsRule } from '@/services/several-skills';
 import React, { useCallback, useState, useEffect, useRef } from 'react';
@@ -768,6 +769,10 @@ export default function JobDetailsScreen() {
       </View>
 
       <ScrollView refreshControl={refreshControl} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+        {/* Their agent's view on this job, and its note to apply with (AI_PROVIDER_AGENT_DESIGN.md). */}
+        <AgentJobView jobId={job.id} title={job.title}
+          canApply={!job.isOngoing && !job.isClosed && !job.isLockedByOther && !job.myApplicationId}
+          onApplied={() => fetchJobAndLocation(true)} />
         {/* Main Job Info Card */}
         <Animated.View entering={FadeInUp.delay(100)} style={styles.mainCard}>
           {/* Badges row — mirrors dashboard card */}

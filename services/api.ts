@@ -438,6 +438,15 @@ async function timedFetch(url: string, init: RequestInit, ms = REQUEST_TIMEOUT_M
   throw result.error;
 }
 
+/** A local time with its UTC offset ("2026-12-14T00:00:00-06:00"): the server
+ * reads the start of the provider's own day, not UTC's. */
+function localIso(d: Date): string {
+  const pad = (n: number) => String(Math.floor(Math.abs(n))).padStart(2, '0');
+  const off = -d.getTimezoneOffset();
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:00`
+    + `${off >= 0 ? '+' : '-'}${pad(off / 60)}:${pad(off % 60)}`;
+}
+
 async function request<T = any>(
   endpoint: string,
   options: RequestInit & { skipAuth?: boolean } = {}
@@ -1073,6 +1082,68 @@ export interface CustomerTrip {
   /** Call and chat: only the provider doing the job (not a business's owner watching). */
   can_contact?: boolean;
 }
+
+
+// ── The provider's own agent, "Rez" (docs/AI_PROVIDER_AGENT_DESIGN.md) ──────
+export interface ProviderAgentSettings {
+  enabled: boolean;
+  name: string;
+  custom_name: boolean;
+  wishes: string | null;
+  reply_notes: string | null;
+  /** Their own limit; null = their preferred radius (preferred_radius_km). */
+  max_km: number | null;
+  preferred_radius_km: number | null;
+  min_notice_hours: number;
+  /** Skills it watches; empty = all of theirs. */
+  skill_ids: string[];
+  skills: { id: string; name: string }[];
+  /** Switched on for everyone by Dodorez. */
+  available: boolean;
+}
+
+export interface ProviderAgentPick {
+  job_id: string;
+  title: string;
+  skill_name: string;
+  /** A customer asked them directly: they answer it either way. */
+  direct: boolean;
+  /** SKIP only on a direct request: why it may not suit them. */
+  verdict: 'APPLY' | 'SKIP';
+  why: string;
+  /** A note for the customer it wrote — theirs to change before applying. */
+  note: string | null;
+  scheduled_at: string | null;
+  urgency: string | null;
+  online: boolean;
+  city: string | null;
+  distance_km: number | null;
+  created_at: string;
+}
+
+export interface ProviderAgentJobView {
+  verdict: 'APPLY' | 'SKIP';
+  why: string;
+  note: string | null;
+  direct: boolean;
+  status: 'OPEN' | 'APPLIED' | 'DECLINED' | 'DISMISSED' | 'CLOSED';
+}
+
+export interface ProviderDayStop {
+  job_id: string;
+  title: string;
+  status: string;
+  starts_at: string | null;
+  online: boolean;
+  city: string | null;
+  drive_minutes: number;
+  leave_by: string | null;
+  /** Can't get there from the job before in time. */
+  tight: boolean;
+  tight_minutes: number;
+}
+
+export interface ProviderAgentDraft { message_id: string; text: string }
 
 export const SkoFyApi = {
   account: {
@@ -2249,6 +2320,33 @@ export const SkoFyApi = {
     /** Offer to fix it at no charge, or explain why not. */
     respond: async (jobId: string, fix: boolean, note?: string): Promise<{ message: string }> =>
       request(`/protection/jobs/${jobId}/guarantee/respond`, { method: 'POST', body: JSON.stringify({ fix, note }) }) as any,
+  },
+
+  // ── The provider's own agent (docs/AI_PROVIDER_AGENT_DESIGN.md) ─────────
+  agent: {
+    settings: async (): Promise<ProviderAgentSettings> => request('/providers/me/agent') as any,
+    save: async (body: {
+      enabled: boolean; name: string | null; wishes: string | null; reply_notes: string | null;
+      max_km: number | null; min_notice_hours: number; skill_ids: string[];
+    }): Promise<ProviderAgentSettings> =>
+      request('/providers/me/agent', { method: 'PUT', body: JSON.stringify(body) }) as any,
+    setEnabled: async (enabled: boolean): Promise<ProviderAgentSettings> =>
+      request('/providers/me/agent/enabled', { method: 'PUT', body: JSON.stringify({ enabled }) }) as any,
+    picks: async (): Promise<ProviderAgentPick[]> => request('/providers/me/agent/picks') as any,
+    pickFor: async (jobId: string): Promise<ProviderAgentJobView | null> =>
+      request(`/providers/me/agent/picks/${jobId}`) as any,
+    /** Applies with the note (refused if it has contact details or a price). */
+    applyWithNote: async (jobId: string, note: string | null) =>
+      request(`/providers/me/agent/picks/${jobId}/apply`, { method: 'POST', body: JSON.stringify({ note }) }),
+    dismiss: async (jobId: string) =>
+      request(`/providers/me/agent/picks/${jobId}/dismiss`, { method: 'POST' }),
+    draftFor: async (jobId: string): Promise<ProviderAgentDraft | null> =>
+      request(`/providers/me/agent/drafts/${jobId}`) as any,
+    resolveDraft: async (messageId: string, used: boolean) =>
+      request(`/providers/me/agent/drafts/${messageId}`, { method: 'POST', body: JSON.stringify({ used }) }),
+    /** Their booked jobs for the 24 hours from `start` (the start of their day). */
+    day: async (start: Date): Promise<{ stops: ProviderDayStop[]; tight: number }> =>
+      request(`/providers/me/agent/day?start=${encodeURIComponent(localIso(start))}`) as any,
   },
 
   // ── Strikes (docs/MONEY_RULES_DESIGN.md §10) ─────────────────────────────

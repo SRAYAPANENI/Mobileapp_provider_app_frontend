@@ -1657,7 +1657,8 @@ export function registerBackgroundHandler() {
       );
       return;
     }
-    if (remoteMessage.data?.type === 'new_job') {
+    // The provider's agent found a job, or has a view on a direct request: that job.
+    if (remoteMessage.data?.type === 'new_job' || remoteMessage.data?.type === 'agent_pick') {
       await showJobUpdateNotification(
         remoteMessage.data.job_id as string,
         (remoteMessage.data.title as string) || 'New job nearby',
@@ -1850,7 +1851,8 @@ export function initCallManager() {
       );
       return;
     }
-    if (remoteMessage.data?.type === 'new_job') {
+    // The provider's agent found a job, or has a view on a direct request: that job.
+    if (remoteMessage.data?.type === 'new_job' || remoteMessage.data?.type === 'agent_pick') {
       await showJobUpdateNotification(
         remoteMessage.data.job_id as string,
         (remoteMessage.data.title as string) || 'New job nearby',
