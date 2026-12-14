@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
 import { Sparkles, Timer } from 'lucide-react-native';
 import { Countdown } from '@/components/agent/countdown';
@@ -52,6 +52,11 @@ export function InvoiceForm({ jobId, kind, buyingForCustomer = false, onSent }: 
   // After the inspection Rez may have priced it (docs/AI_PROVIDER_AGENT_DESIGN.md §8):
   // the form starts from its quote — theirs to change. Sending their own
   // marks Rez's as used, so it's never sent twice.
+  // What the form held once Rez's quote filled it: any change from it stops a
+  // queued send ("unless you change or stop it") — theirs to send now.
+  const filled = useRef<string | null>(null);
+  const autoStopped = useRef(false);
+  const snapshot = () => JSON.stringify([amount, notes, lines]);
   useEffect(() => {
     if (kind !== 'inspected') return;
     let live = true;
@@ -65,11 +70,35 @@ export function InvoiceForm({ jobId, kind, buyingForCustomer = false, onSent }: 
     return () => { live = false; };
   }, [jobId, kind]);
 
-  const stopRez = async () => {
+  useEffect(() => {
+    if (rez?.status !== 'QUEUED') { filled.current = null; return; }
+    if (filled.current === null) { filled.current = snapshot(); return; }
+    // Tried once: if it's already gone out, one message — not one per keystroke.
+    if (snapshot() !== filled.current && !stopping && !autoStopped.current) {
+      autoStopped.current = true;
+      stopRez(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [amount, notes, lines, rez?.status]);
+
+  // Once its time passes Rez sends it (checked each minute): the room moves on.
+  useEffect(() => {
+    if (rez?.status !== 'QUEUED' || !rez.send_at) return;
+    const wait = Math.max(0, new Date(rez.send_at).getTime() - Date.now()) + 75_000;
+    const t = setTimeout(() => {
+      SkoFyApi.agent.quoteFor(jobId).then((q) => {
+        if (!q) { setRez(null); onSent(); } else setRez(q);
+      }).catch(() => {});
+    }, wait);
+    return () => clearTimeout(t);
+  }, [jobId, rez?.status, rez?.send_at, onSent]);
+
+  const stopRez = async (byEditing = false) => {
     setStopping(true);
     try {
       await SkoFyApi.agent.stopQuote(jobId);
-      setRez((q) => (q ? { ...q, status: 'STOPPED', send_at: null } : q));
+      setRez((q) => (q ? { ...q, status: 'STOPPED', send_at: null,
+        asked_why: byEditing ? 'You changed it, so Rez won’t send it.' : q.asked_why } : q));
     } catch (err: any) {
       showDialog('Too late to stop', err?.message ?? 'Please check the job.', undefined, { type: 'error' });
     } finally {
@@ -119,7 +148,7 @@ export function InvoiceForm({ jobId, kind, buyingForCustomer = false, onSent }: 
             <View style={r.queued}>
               <Timer size={15} color="#111827" />
               <ThemedText style={[r.queuedText, { flex: 1 }]}>Sends in <Countdown at={rez.send_at} style={r.queuedText} /></ThemedText>
-              <TouchableOpacity style={r.stop} onPress={stopRez} disabled={stopping} accessibilityRole="button">
+              <TouchableOpacity style={r.stop} onPress={() => stopRez()} disabled={stopping} accessibilityRole="button">
                 <ThemedText style={r.stopText}>{stopping ? '…' : 'Stop'}</ThemedText>
               </TouchableOpacity>
             </View>
