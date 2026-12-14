@@ -9,9 +9,9 @@ import { ThemedText } from '@/components/themed-text';
 import { Fonts } from '@/constants/theme';
 import { padBottom, useBottomInset } from '@/hooks/use-bottom-inset';
 import { usePullRefresh } from '@/hooks/use-pull-refresh';
-import { AgentHandsOff, SkoFyApi, TeamAgentPick, TeamAgentSettings } from '@/services/api';
+import { AgentHandsOff, SkoFyApi, TeamAgentPick, TeamAgentSettings, TeamAgentSwap } from '@/services/api';
 import { router, useFocusEffect } from 'expo-router';
-import { ChevronLeft, Clock, MapPin, Sparkles, Timer, Users, Wand2 } from 'lucide-react-native';
+import { ArrowRightLeft, ChevronLeft, Clock, MapPin, Sparkles, Timer, Users, Wand2 } from 'lucide-react-native';
 import React, { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, ScrollView, StatusBar, StyleSheet, TouchableOpacity, View } from 'react-native';
 
@@ -42,6 +42,7 @@ export default function TeamAgentScreen() {
   const [tab, setTab] = useState<Tab>('picks');
   const [settings, setSettings] = useState<TeamAgentSettings | null>(null);
   const [picks, setPicks] = useState<TeamAgentPick[]>([]);
+  const [swaps, setSwaps] = useState<TeamAgentSwap[]>([]);
   const [d, setD] = useState<Draft | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -54,7 +55,9 @@ export default function TeamAgentScreen() {
       const s = await SkoFyApi.teamAgent.settings();
       setSettings(s);
       setD(draftOf(s));
-      setPicks(s.enabled ? await SkoFyApi.teamAgent.picks() : []);
+      const [p, w] = s.enabled ? await Promise.all([SkoFyApi.teamAgent.picks(), SkoFyApi.teamAgent.swaps()]) : [[], []];
+      setPicks(p);
+      setSwaps(w);
       setFailed(null);
     } catch (err: any) {
       setFailed(err?.message ?? "Couldn't load Team Rez. Check your connection.");
@@ -100,11 +103,26 @@ export default function TeamAgentScreen() {
     }
   };
 
+  const swapAct = async (w: TeamAgentSwap, run: () => Promise<unknown>, done: string, keep = false) => {
+    setBusy(`swap-${w.job_id}`);
+    try {
+      await run();
+      setSwaps((all) => (keep ? all.map((x) => (x.job_id === w.job_id ? { ...x, status: 'OPEN', act_at: null } : x))
+        : all.filter((x) => x.job_id !== w.job_id)));
+      appAlert.show('info', done, '', undefined, 2500);
+    } catch (err: any) {
+      appAlert.show('error', 'Not done', err?.message ?? 'Please try again.');
+      load();
+    } finally {
+      setBusy(null);
+    }
+  };
+
   // "Use recommended": the whole set-up, hands-off included, on a sheet the
   // owner can change line by line before saving.
   const openRecommended = () => d && setRec({
     ...d, enabled: true, max_km: RECOMMENDED.max_km, min_notice_hours: RECOMMENDED.min_notice_hours,
-    hands_off: settings?.hands_off_available ? recommendedHandsOff(null, true) : { ...d.hands_off, on: false },
+    hands_off: settings?.hands_off_available ? recommendedHandsOff(settings.suggested, true) : { ...d.hands_off, on: false },
   });
   const owner = !!settings?.is_owner;
 
@@ -145,6 +163,7 @@ export default function TeamAgentScreen() {
               {!settings.enabled ? (owner ? 'Off. Set it up and it watches new jobs for your team.' : 'Off. The owner can turn it on.')
                 : settings.hands_off.on ? 'On · applies for the team after 2 minutes unless you stop it.'
                   : picks.length ? `${picks.length} job${picks.length === 1 ? '' : 's'} picked for the team` : 'On · watching new jobs for the team.'}
+              {settings.enabled && swaps.length ? ` · ${swaps.length} job${swaps.length === 1 ? '' : 's'} need${swaps.length === 1 ? 's' : ''} someone else` : ''}
             </ThemedText>
             {!settings.enabled && owner && (
               <TouchableOpacity style={s.cta} onPress={openRecommended} accessibilityRole="button">
@@ -164,8 +183,64 @@ export default function TeamAgentScreen() {
               ))}
           </View>
 
+          {tab === 'picks' && swaps.map((w) => (
+            <View key={`swap-${w.job_id}`} style={[s.card, s.swapCard]}>
+              <View style={s.swapHead}>
+                <ArrowRightLeft size={16} color="#B91C1C" />
+                <ThemedText style={s.swapTitle}>
+                  {w.to_name ? `Send ${w.to_name.split(' ')[0]} instead of ${w.from_name.split(' ')[0]}?` : `${w.from_name.split(' ')[0]} can't make it`}
+                </ThemedText>
+              </View>
+              <TouchableOpacity onPress={() => router.push({ pathname: '/business-job', params: { jobId: w.job_id } } as any)}
+                accessibilityRole="button">
+                <ThemedText style={s.title} numberOfLines={2}>{w.title}</ThemedText>
+                <View style={s.metaRow}>
+                  <Clock size={12} color="#6B7280" />
+                  <ThemedText style={s.meta}>{when(w.scheduled_at)}</ThemedText>
+                  {!!w.city && <><MapPin size={12} color="#6B7280" /><ThemedText style={s.meta}>{w.city}</ThemedText></>}
+                </View>
+              </TouchableOpacity>
+              <ThemedText style={s.whyText}>{w.why}</ThemedText>
+              {w.status === 'NOBODY' ? (
+                <View style={s.row}>
+                  <TouchableOpacity style={s.secondary} disabled={busy === `swap-${w.job_id}`} accessibilityRole="button"
+                    onPress={() => swapAct(w, () => SkoFyApi.teamAgent.dismissSwap(w.job_id), 'Noted')}>
+                    <ThemedText style={s.secondaryText}>Got it</ThemedText>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={s.primary} accessibilityRole="button"
+                    onPress={() => router.push({ pathname: '/business-job', params: { jobId: w.job_id } } as any)}>
+                    <ThemedText style={s.primaryText}>Choose someone</ThemedText>
+                  </TouchableOpacity>
+                </View>
+              ) : w.status === 'QUEUED' && w.act_at ? (
+                <View style={s.queued}>
+                  <Timer size={16} color="#111827" />
+                  <ThemedText style={[s.queuedText, { flex: 1 }]}>
+                    Swaps in <Countdown at={w.act_at} style={s.queuedText} />
+                  </ThemedText>
+                  <TouchableOpacity style={s.stop} disabled={busy === `swap-${w.job_id}`} accessibilityRole="button"
+                    onPress={() => swapAct(w, () => SkoFyApi.teamAgent.stopSwap(w.job_id), 'Stopped — it’s your call', true)}>
+                    <ThemedText style={s.stopText}>Stop</ThemedText>
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <View style={s.row}>
+                  <TouchableOpacity style={s.secondary} disabled={busy === `swap-${w.job_id}`} accessibilityRole="button"
+                    onPress={() => swapAct(w, () => SkoFyApi.teamAgent.dismissSwap(w.job_id), 'Left as it is')}>
+                    <ThemedText style={s.secondaryText}>Leave it</ThemedText>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={s.primary} disabled={busy === `swap-${w.job_id}`} accessibilityRole="button"
+                    onPress={() => swapAct(w, () => SkoFyApi.teamAgent.acceptSwap(w.job_id), `${w.to_name?.split(' ')[0]} has it now`)}>
+                    {busy === `swap-${w.job_id}` ? <ActivityIndicator color="#111827" /> : (
+                      <ThemedText style={s.primaryText}>Send {w.to_name?.split(' ')[0]}</ThemedText>
+                    )}
+                  </TouchableOpacity>
+                </View>
+              )}
+            </View>
+          ))}
           {tab === 'picks' ? (
-            picks.length === 0 ? (
+            picks.length === 0 && swaps.length === 0 ? (
               <View style={s.empty}>
                 <Sparkles size={28} color="#D1D5DB" />
                 <ThemedText style={s.emptyTitle}>{settings.enabled ? 'Nothing waiting' : 'Team Rez is off'}</ThemedText>
@@ -173,7 +248,7 @@ export default function TeamAgentScreen() {
                   When a job fits the team, it shows who could go — free then, nearest, verified for it.
                 </ThemedText>
               </View>
-            ) : picks.map((p) => (
+            ) : picks.length === 0 ? null : picks.map((p) => (
               <View key={p.job_id} style={s.card}>
                 <TouchableOpacity onPress={() => router.push({ pathname: '/business-job', params: { jobId: p.job_id } } as any)}
                   accessibilityRole="button">
@@ -262,7 +337,8 @@ export default function TeamAgentScreen() {
               </Section>
               {settings.hands_off_available && (
                 <Section title="Hands-off" hint="Applies for the team, sends quotes and answers counters — only inside these limits.">
-                  <HandsOffForm team agentName="Team Rez" value={d.hands_off} onChange={(hands_off) => setD({ ...d, hands_off })} />
+                  <HandsOffForm team agentName="Team Rez" value={d.hands_off} suggested={settings.suggested}
+                    onChange={(hands_off) => setD({ ...d, hands_off })} />
                 </Section>
               )}
               {owner && (
@@ -289,7 +365,8 @@ export default function TeamAgentScreen() {
               options: NOTICE.map((h) => ({ label: h ? `${h} h` : 'Any', value: h })),
               onChange: (min_notice_hours: number) => setRec({ ...rec, min_notice_hours }) },
             ...(settings?.hands_off_available
-              ? handsOffReviewRows(rec.hands_off, (patch) => setRec({ ...rec, hands_off: { ...rec.hands_off, ...patch } }), null, true)
+              ? handsOffReviewRows(rec.hands_off, (patch) => setRec({ ...rec, hands_off: { ...rec.hands_off, ...patch } }),
+                settings.suggested?.from ?? null, true)
               : [{ label: 'Hands-off', value: 'Not offered yet', note: 'It suggests; you apply' }]),
           ]}
           onSave={async () => { await store(rec, 'Recommended settings saved'); setRec(null); }} />
@@ -329,6 +406,9 @@ const s = StyleSheet.create({
   title: { fontSize: 15.5, lineHeight: 21, fontFamily: Fonts.poppinsBold, color: '#111827' },
   metaRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 5, marginTop: 4 },
   meta: { fontSize: 12, lineHeight: 16, fontFamily: Fonts.poppins, color: '#6B7280' },
+  swapCard: { borderColor: '#FECACA', backgroundColor: '#FFFBFB' },
+  swapHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  swapTitle: { flex: 1, fontSize: 13.5, lineHeight: 19, fontFamily: Fonts.poppinsBold, color: '#B91C1C' },
   worker: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: '#EFF6FF' },
   workerText: { fontSize: 12.5, lineHeight: 17, fontFamily: Fonts.poppinsSemiBold, color: '#1D4ED8' },
   why: { flexDirection: 'row', gap: 6, padding: 10, borderRadius: 12, backgroundColor: '#FFFBEB' },

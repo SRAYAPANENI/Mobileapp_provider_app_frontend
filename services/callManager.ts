@@ -1670,7 +1670,7 @@ export function registerBackgroundHandler() {
       return;
     }
     // Team Rez: a job for the team, or what it did — the team's agent screen.
-    if (remoteMessage.data?.type === 'team_agent_pick') {
+    if (remoteMessage.data?.type === 'team_agent_pick' || remoteMessage.data?.type === 'team_agent_swap') {
       await showJobUpdateNotification(
         `team-agent-${remoteMessage.data.job_id as string}`,
         (remoteMessage.data.title as string) || 'Team Rez found a job',
@@ -1897,7 +1897,7 @@ export function initCallManager() {
       return;
     }
     // Team Rez: a job for the team, or what it did — the team's agent screen.
-    if (remoteMessage.data?.type === 'team_agent_pick') {
+    if (remoteMessage.data?.type === 'team_agent_pick' || remoteMessage.data?.type === 'team_agent_swap') {
       await showJobUpdateNotification(
         `team-agent-${remoteMessage.data.job_id as string}`,
         (remoteMessage.data.title as string) || 'Team Rez found a job',

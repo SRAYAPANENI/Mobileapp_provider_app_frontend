@@ -61,6 +61,7 @@ function getTypeStyles(type: string) {
     case 'agent_acted':
     case 'agent_quote':
     case 'team_agent_pick':
+    case 'team_agent_swap':
       return { icon: Sparkles, color: '#111827', bg: '#FFF7D6' };
     case 'hired':
       return { icon: CheckCircle2, color: '#10B981', bg: '#ECFDF5' };
@@ -189,6 +190,7 @@ export default function NotificationsScreen() {
         openScreen('/job-details', item.job_id, { id: item.job_id });
         break;
       case 'team_agent_pick':
+      case 'team_agent_swap':
         router.push('/team-agent' as any);
         break;
       case 'agent_picks':

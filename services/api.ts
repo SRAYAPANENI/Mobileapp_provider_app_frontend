@@ -1211,6 +1211,24 @@ export interface TeamAgentSettings {
   hands_off: AgentHandsOff;
   hands_off_available: boolean;
   is_owner: boolean;
+  /** A starting quote range from the team's past jobs or jobs nearby — offered, never saved by itself. */
+  suggested: { quote_min: number; quote_max: number; from: string } | null;
+}
+
+/** The member on a hired team job can't any more: who Team Rez would send instead. */
+export interface TeamAgentSwap {
+  job_id: string;
+  title: string;
+  scheduled_at: string | null;
+  city: string | null;
+  from_worker_id: string;
+  from_name: string;
+  /** Null: nobody else on the team is free for it. */
+  to_worker_id: string | null;
+  to_name: string | null;
+  why: string;
+  status: 'OPEN' | 'QUEUED' | 'NOBODY';
+  act_at: string | null;
 }
 
 export interface TeamAgentPick {
@@ -2486,6 +2504,11 @@ export const SkoFyApi = {
     dismiss: async (jobId: string) => request(`/businesses/me/agent/picks/${jobId}/dismiss`, { method: 'POST' }),
     stop: async (jobId: string) => request(`/businesses/me/agent/picks/${jobId}/stop`, { method: 'POST' }),
     outcomes: async (): Promise<AgentOutcomes> => request('/businesses/me/agent/outcomes') as any,
+    swaps: async (): Promise<TeamAgentSwap[]> => request('/businesses/me/agent/swaps') as any,
+    acceptSwap: async (jobId: string, workerId: string | null = null) =>
+      request(`/businesses/me/agent/swaps/${jobId}/accept`, { method: 'POST', body: JSON.stringify({ worker_id: workerId }) }),
+    dismissSwap: async (jobId: string) => request(`/businesses/me/agent/swaps/${jobId}/dismiss`, { method: 'POST' }),
+    stopSwap: async (jobId: string) => request(`/businesses/me/agent/swaps/${jobId}/stop`, { method: 'POST' }),
   },
 
   // ── Strikes (docs/MONEY_RULES_DESIGN.md §10) ─────────────────────────────
