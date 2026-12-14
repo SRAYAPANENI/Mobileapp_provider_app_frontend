@@ -6,7 +6,7 @@ import { ChevronRight, Sparkles } from 'lucide-react-native';
 import React, { useCallback, useState } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 
-type State = { name: string; enabled: boolean; available: boolean; picks: number };
+type State = { name: string; enabled: boolean; available: boolean; picks: number; paused: boolean; picksOn: boolean };
 
 // The way to the provider's agent from home (docs/AI_PROVIDER_AGENT_DESIGN.md
 // §4): how many jobs it picked, or an offer to turn it on. Hidden if it
@@ -18,7 +18,8 @@ export function AgentHomeCard({ reloadKey }: { reloadKey?: number }) {
     try {
       const settings = await SkoFyApi.agent.settings();
       const picks = settings.enabled ? (await SkoFyApi.agent.picks()).length : 0;
-      setState({ name: settings.name, enabled: settings.enabled, available: settings.available, picks });
+      setState({ name: settings.name, enabled: settings.enabled, available: settings.available, picks,
+        paused: !!settings.paused_until, picksOn: settings.picks_on ?? true });
     } catch {
       setState(null);
     }
@@ -27,10 +28,12 @@ export function AgentHomeCard({ reloadKey }: { reloadKey?: number }) {
   useFocusEffect(useCallback(() => { load(); }, [load, reloadKey]));
 
   if (!state || !state.available) return null;
-  const { name, enabled, picks } = state;
+  const { name, enabled, picks, paused, picksOn } = state;
+  const found = `${picks} job${picks === 1 ? '' : 's'} picked for you`;
   const line = !enabled ? `Let ${name} find jobs that fit you while you work`
-    : picks ? `${picks} job${picks === 1 ? '' : 's'} picked for you`
-      : 'On · watching new jobs for you';
+    : paused ? (picks ? `Paused for today · ${found}` : 'Paused for today')
+      : picks ? found
+        : picksOn ? 'On · watching new jobs for you' : 'On · drafting your replies';
 
   return (
     <TouchableOpacity style={s.card} activeOpacity={0.85} accessibilityRole="button"

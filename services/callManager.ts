@@ -1669,6 +1669,17 @@ export function registerBackgroundHandler() {
       );
       return;
     }
+    // Quiet hours over: what the agent found then, as one summary — its Picks.
+    if (remoteMessage.data?.type === 'agent_picks') {
+      await showJobUpdateNotification(
+        'agent-picks',
+        (remoteMessage.data.title as string) || 'Jobs picked for you',
+        (remoteMessage.data.body as string) || 'Tap to see them.',
+        '/agent',
+        { tab: 'picks' },
+      );
+      return;
+    }
     if (remoteMessage.data?.type === 'direct_request') {
       await showDirectRequestNotification({
         jobId: remoteMessage.data.job_id as string,
@@ -1860,6 +1871,17 @@ export function initCallManager() {
         // That job, to read and apply — not the whole dashboard.
         '/job-details',
         { id: remoteMessage.data.job_id as string },
+      );
+      return;
+    }
+    // Quiet hours over: what the agent found then, as one summary — its Picks.
+    if (remoteMessage.data?.type === 'agent_picks') {
+      await showJobUpdateNotification(
+        'agent-picks',
+        (remoteMessage.data.title as string) || 'Jobs picked for you',
+        (remoteMessage.data.body as string) || 'Tap to see them.',
+        '/agent',
+        { tab: 'picks' },
       );
       return;
     }

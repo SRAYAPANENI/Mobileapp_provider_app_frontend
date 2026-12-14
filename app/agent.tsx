@@ -9,7 +9,7 @@ import { padBottom, useBottomInset } from '@/hooks/use-bottom-inset';
 import { usePullRefresh } from '@/hooks/use-pull-refresh';
 import { ProviderAgentPick, ProviderAgentSettings, SkoFyApi } from '@/services/api';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { CalendarClock, ChevronLeft, MessageSquareText, Power, Sparkles, Target } from 'lucide-react-native';
+import { CalendarClock, ChevronLeft, MessageSquareText, Pause, Play, Power, Sparkles, Target } from 'lucide-react-native';
 import React, { useCallback, useState } from 'react';
 import { ActivityIndicator, ScrollView, StatusBar, StyleSheet, TouchableOpacity, View } from 'react-native';
 
@@ -61,6 +61,23 @@ export default function AgentScreen() {
     }
   };
 
+  // "Pause for today": until their midnight. Picks already found stay.
+  const pauseToday = async (on: boolean) => {
+    const midnight = new Date();
+    midnight.setHours(24, 0, 0, 0);
+    setSwitching(true);
+    try {
+      setSettings(await SkoFyApi.agent.pause(on ? midnight : null));
+      appAlert.show('info', on ? `${name} is paused for today` : `${name} is back`,
+        on ? "No new picks or reply drafts until midnight. Your day is still here."
+          : 'It looks at new jobs for you again.', undefined, 3500);
+    } catch (err: any) {
+      appAlert.show('error', 'Not changed', err?.message ?? 'Please try again.');
+    } finally {
+      setSwitching(false);
+    }
+  };
+
   const drop = (jobId: string) => setPicks((all) => all.filter((p) => p.job_id !== jobId));
   const act = async (pick: ProviderAgentPick, run: () => Promise<unknown>, done: string) => {
     setBusy(pick.job_id);
@@ -75,8 +92,12 @@ export default function AgentScreen() {
     }
   };
 
+  const paused = !!settings?.paused_until;
   const status = !settings ? '' : !settings.available ? `${name} is paused by Dodorez for now.`
     : !settings.enabled ? 'Off. Turn it on and it watches new jobs for you while you work.'
+      : paused ? 'Paused for today. It starts again at midnight.'
+      : !settings.picks_on && !settings.drafts_on ? 'On, with job picks and reply drafts both off. Your day is here.'
+      : !settings.picks_on ? 'Job picks are off. It still drafts your replies.'
       : picks.length ? `${picks.length} job${picks.length === 1 ? '' : 's'} waiting for you`
         : 'On. Watching new jobs that fit you.';
 
@@ -122,6 +143,13 @@ export default function AgentScreen() {
               )}
             </View>
             <ThemedText style={s.heroStatus}>{status}</ThemedText>
+            {settings.enabled && settings.available && (settings.picks_on || settings.drafts_on) && (
+              <TouchableOpacity style={s.pauseBtn} onPress={() => pauseToday(!paused)} disabled={switching}
+                accessibilityRole="button" accessibilityLabel={paused ? `Resume ${name}` : `Pause ${name} for today`}>
+                {paused ? <Play size={14} color="#FFCE48" /> : <Pause size={14} color="#FFCE48" />}
+                <ThemedText style={s.pauseText}>{paused ? 'Resume now' : 'Pause for today'}</ThemedText>
+              </TouchableOpacity>
+            )}
             {!settings.enabled && settings.available && (
               <TouchableOpacity style={s.cta} onPress={() => toggle(true)} disabled={switching} accessibilityRole="button">
                 {switching ? <ActivityIndicator color="#111827" /> : (
@@ -206,6 +234,11 @@ const s = StyleSheet.create({
     borderRadius: 999, borderWidth: 1, borderColor: '#374151', backgroundColor: '#1F2937',
   },
   offText: { fontSize: 12, lineHeight: 16, fontFamily: Fonts.poppinsSemiBold, color: '#E5E7EB' },
+  pauseBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, alignSelf: 'flex-start',
+    paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(255,206,72,0.45)',
+  },
+  pauseText: { fontSize: 12.5, lineHeight: 17, fontFamily: Fonts.poppinsSemiBold, color: '#FFCE48' },
   cta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 46, borderRadius: 14, backgroundColor: '#FFCE48' },
   ctaText: { fontSize: 15, lineHeight: 20, fontFamily: Fonts.poppinsBold, color: '#111827' },
   trust: { flexDirection: 'row', gap: 8, borderTopWidth: 1, borderTopColor: '#1F2937', paddingTop: 12 },

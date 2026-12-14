@@ -1100,6 +1100,15 @@ export interface ProviderAgentSettings {
   skills: { id: string; name: string }[];
   /** Switched on for everyone by Dodorez. */
   available: boolean;
+  /** Job picks and reply drafts, each on or off under `enabled`. */
+  picks_on: boolean;
+  drafts_on: boolean;
+  /** Quiet hours, minutes after their midnight: no pushes then, one summary after. */
+  quiet_from: number | null;
+  quiet_to: number | null;
+  timezone: string | null;
+  /** "Pause for today": set while it lasts, else null. */
+  paused_until: string | null;
 }
 
 export interface ProviderAgentPick {
@@ -2328,10 +2337,15 @@ export const SkoFyApi = {
     save: async (body: {
       enabled: boolean; name: string | null; wishes: string | null; reply_notes: string | null;
       max_km: number | null; min_notice_hours: number; skill_ids: string[];
+      picks_on?: boolean; drafts_on?: boolean;
+      quiet_from?: number | null; quiet_to?: number | null; timezone?: string | null;
     }): Promise<ProviderAgentSettings> =>
       request('/providers/me/agent', { method: 'PUT', body: JSON.stringify(body) }) as any,
     setEnabled: async (enabled: boolean): Promise<ProviderAgentSettings> =>
       request('/providers/me/agent/enabled', { method: 'PUT', body: JSON.stringify({ enabled }) }) as any,
+    /** "Pause for today" until `until` (their midnight); null resumes. */
+    pause: async (until: Date | null): Promise<ProviderAgentSettings> =>
+      request('/providers/me/agent/pause', { method: 'PUT', body: JSON.stringify({ until: until ? localIso(until) : null }) }) as any,
     picks: async (): Promise<ProviderAgentPick[]> => request('/providers/me/agent/picks') as any,
     pickFor: async (jobId: string): Promise<ProviderAgentJobView | null> =>
       request(`/providers/me/agent/picks/${jobId}`) as any,

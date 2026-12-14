@@ -57,6 +57,7 @@ function getTypeStyles(type: string) {
     case 'new_job':
       return { icon: Briefcase, color: '#FFCE48', bg: '#FFFDE7' };
     case 'agent_pick':
+    case 'agent_picks':
       return { icon: Sparkles, color: '#111827', bg: '#FFF7D6' };
     case 'hired':
       return { icon: CheckCircle2, color: '#10B981', bg: '#ECFDF5' };
@@ -181,6 +182,9 @@ export default function NotificationsScreen() {
       case 'new_job':
       case 'agent_pick':
         openScreen('/job-details', item.job_id, { id: item.job_id });
+        break;
+      case 'agent_picks':
+        router.push({ pathname: '/agent', params: { tab: 'picks' } } as any);
         break;
       case 'hired':
       // Invoice negotiation + payment confirmation all happen in the
