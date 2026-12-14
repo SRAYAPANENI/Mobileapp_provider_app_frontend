@@ -2,7 +2,7 @@ import { TextInput } from '@/components/scaled-text';
 import { ThemedText } from '@/components/themed-text';
 import { Fonts } from '@/constants/theme';
 import { ProviderAgentSettings, SkoFyApi } from '@/services/api';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Switch, TouchableOpacity, View } from 'react-native';
 
 const DISTANCES = [5, 10, 25, 50];
@@ -32,14 +32,11 @@ interface Props {
 type Draft = {
   name: string; wishes: string; reply_notes: string;
   max_km: number | null; min_notice_hours: number; skill_ids: string[];
-  picks_on: boolean; drafts_on: boolean; quiet_from: number | null; quiet_to: number | null;
 };
 
 const draftOf = (s: ProviderAgentSettings): Draft => ({
   name: s.custom_name ? s.name : '', wishes: s.wishes ?? '', reply_notes: s.reply_notes ?? '',
   max_km: s.max_km, min_notice_hours: s.min_notice_hours, skill_ids: s.skill_ids,
-  picks_on: s.picks_on ?? true, drafts_on: s.drafts_on ?? true,
-  quiet_from: s.quiet_from ?? null, quiet_to: s.quiet_to ?? null,
 });
 
 // How the agent chooses (docs/AI_PROVIDER_AGENT_DESIGN.md §2): its name,
@@ -48,7 +45,15 @@ const draftOf = (s: ProviderAgentSettings): Draft => ({
 export function AgentSettings({ settings, onSaved, onMessage }: Props) {
   const [d, setD] = useState<Draft>(() => draftOf(settings));
   const [saving, setSaving] = useState(false);
-  useEffect(() => { setD(draftOf(settings)); }, [settings]);
+  const [switching, setSwitching] = useState(false);
+  // New settings from the server: the form follows them — unless it has
+  // unsaved edits (a switch saved on its own mustn't wipe them).
+  const saved = useRef(draftOf(settings));
+  useEffect(() => {
+    const next = draftOf(settings);
+    setD((prev) => (JSON.stringify(prev) === JSON.stringify(saved.current) ? next : prev));
+    saved.current = next;
+  }, [settings]);
   const dirty = useMemo(() => JSON.stringify(d) !== JSON.stringify(draftOf(settings)), [d, settings]);
   const set = (patch: Partial<Draft>) => setD((prev) => ({ ...prev, ...patch }));
 
@@ -58,8 +63,7 @@ export function AgentSettings({ settings, onSaved, onMessage }: Props) {
       const next = await SkoFyApi.agent.save({
         enabled: settings.enabled, name: d.name.trim() || null, wishes: d.wishes.trim() || null,
         reply_notes: d.reply_notes.trim() || null, max_km: d.max_km, min_notice_hours: d.min_notice_hours,
-        skill_ids: d.skill_ids, picks_on: d.picks_on, drafts_on: d.drafts_on,
-        quiet_from: d.quiet_from, quiet_to: d.quiet_to, timezone: deviceZone(),
+        skill_ids: d.skill_ids,
       });
       onSaved(next);
       onMessage('success', 'Saved', `${next.name} works this way from now on.`);
@@ -70,30 +74,43 @@ export function AgentSettings({ settings, onSaved, onMessage }: Props) {
     }
   };
 
+  // The switches and quiet hours save as they're tapped, like the customer's.
+  const control = async (patch: Parameters<typeof SkoFyApi.agent.controls>[0]) => {
+    setSwitching(true);
+    try {
+      onSaved(await SkoFyApi.agent.controls(patch));
+    } catch (err: any) {
+      onMessage('error', 'Not changed', err?.message ?? 'Please try again.');
+    } finally {
+      setSwitching(false);
+    }
+  };
+
   const usual = settings.preferred_radius_km;
   const toggleSkill = (id: string) => set({
     skill_ids: d.skill_ids.includes(id) ? d.skill_ids.filter((x) => x !== id) : [...d.skill_ids, id],
   });
 
-  const quietPreset = QUIET.find((q) => q.from === d.quiet_from && q.to === d.quiet_to);
+  const quietFrom = settings.quiet_from ?? null, quietTo = settings.quiet_to ?? null;
+  const quietPreset = QUIET.find((q) => q.from === quietFrom && q.to === quietTo);
   return (
     <View style={{ gap: 14 }}>
       <Section title="What it does" hint="Your day is always there. Turn off either of these and keep the other.">
         <SwitchRow title="Find jobs for you" hint="Looks at new jobs and tells you when one fits."
-          value={d.picks_on} onChange={(picks_on) => set({ picks_on })} />
+          value={settings.picks_on ?? true} disabled={switching} onChange={(picks_on) => control({ picks_on })} />
         <View style={s.rule} />
         <SwitchRow title="Draft chat replies" hint="Writes a reply to a customer's message for you to send."
-          value={d.drafts_on} onChange={(drafts_on) => set({ drafts_on })} />
+          value={settings.drafts_on ?? true} disabled={switching} onChange={(drafts_on) => control({ drafts_on })} />
       </Section>
 
       <Section title="Quiet hours" hint="No notifications from it then. What it finds comes as one summary when they end.">
         <View style={s.chips}>
           {QUIET.map((q) => (
             <Chip key={q.label} label={q.label} on={quietPreset === q}
-              onPress={() => set({ quiet_from: q.from, quiet_to: q.to })} />
+              onPress={() => { if (!switching && quietPreset !== q) control({ quiet_from: q.from, quiet_to: q.to, timezone: deviceZone() }); }} />
           ))}
-          {!quietPreset && d.quiet_from != null && d.quiet_to != null && (
-            <Chip label={`${clock(d.quiet_from)}–${clock(d.quiet_to)}`} on onPress={() => {}} />
+          {!quietPreset && quietFrom != null && quietTo != null && (
+            <Chip label={`${clock(quietFrom)}–${clock(quietTo)}`} on onPress={() => {}} />
           )}
         </View>
       </Section>
@@ -160,8 +177,8 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
   );
 }
 
-function SwitchRow({ title, hint, value, onChange }: {
-  title: string; hint: string; value: boolean; onChange: (v: boolean) => void;
+function SwitchRow({ title, hint, value, disabled, onChange }: {
+  title: string; hint: string; value: boolean; disabled?: boolean; onChange: (v: boolean) => void;
 }) {
   return (
     <View style={s.switchRow}>
@@ -169,7 +186,7 @@ function SwitchRow({ title, hint, value, onChange }: {
         <ThemedText style={s.switchTitle}>{title}</ThemedText>
         <ThemedText style={s.hint}>{hint}</ThemedText>
       </View>
-      <Switch value={value} onValueChange={onChange} trackColor={{ false: '#D1D5DB', true: '#FFCE48' }}
+      <Switch value={value} onValueChange={onChange} disabled={disabled} trackColor={{ false: '#D1D5DB', true: '#FFCE48' }}
         thumbColor="#fff" accessibilityLabel={title} />
     </View>
   );

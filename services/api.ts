@@ -2337,12 +2337,15 @@ export const SkoFyApi = {
     save: async (body: {
       enabled: boolean; name: string | null; wishes: string | null; reply_notes: string | null;
       max_km: number | null; min_notice_hours: number; skill_ids: string[];
-      picks_on?: boolean; drafts_on?: boolean;
-      quiet_from?: number | null; quiet_to?: number | null; timezone?: string | null;
     }): Promise<ProviderAgentSettings> =>
       request('/providers/me/agent', { method: 'PUT', body: JSON.stringify(body) }) as any,
     setEnabled: async (enabled: boolean): Promise<ProviderAgentSettings> =>
       request('/providers/me/agent/enabled', { method: 'PUT', body: JSON.stringify({ enabled }) }) as any,
+    /** The switches and quiet hours, saved as they're tapped: only what's given changes. */
+    controls: async (body: {
+      picks_on?: boolean; drafts_on?: boolean; quiet_from?: number | null; quiet_to?: number | null; timezone?: string | null;
+    }): Promise<ProviderAgentSettings> =>
+      request('/providers/me/agent/controls', { method: 'PUT', body: JSON.stringify(body) }) as any,
     /** "Pause for today" until `until` (their midnight); null resumes. */
     pause: async (until: Date | null): Promise<ProviderAgentSettings> =>
       request('/providers/me/agent/pause', { method: 'PUT', body: JSON.stringify({ until: until ? localIso(until) : null }) }) as any,
