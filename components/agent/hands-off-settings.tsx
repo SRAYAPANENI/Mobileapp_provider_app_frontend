@@ -80,6 +80,37 @@ interface FormProps {
 
 // The hands-off choices (docs/AI_PROVIDER_AGENT_DESIGN.md §7–§8), for a
 // person or a team. The code keeps every limit; Rez only acts inside them.
+// What hands-off changes, in plain words, before they turn it on: off, the
+// agent only suggests and nothing happens without a tap; on, it does the
+// switched-on things itself — always told first, with 2 minutes to stop it.
+function HowItWorks({ agentName, team, on }: { agentName: string; team?: boolean; on: boolean }) {
+  const who = team ? 'the team' : 'you';
+  const steps = [
+    `${agentName} finds something that fits ${team ? 'the team' : 'your'} settings — a job, a request, a quote, a reply.`,
+    `It tells ${who} first: “${agentName} ${team ? 'applies' : 'applies for you'} in 2 min unless you stop it.”`,
+    `Tap Stop, or change it yourself, and it doesn't happen. Otherwise it goes ahead, just as if you had tapped.`,
+  ];
+  return (
+    <View style={s.how}>
+      <ThemedText style={s.howTitle}>{on ? 'Hands-off is on' : `Now: ${agentName} only suggests`}</ThemedText>
+      <ThemedText style={s.hint}>
+        {on
+          ? `${agentName} does the things switched on below by itself, only inside your limits.`
+          : `It picks jobs and drafts replies, and nothing happens until ${who === 'you' ? 'you tap' : 'someone taps'}. Turn this on to let it act:`}
+      </ThemedText>
+      {steps.map((t, i) => (
+        <View key={i} style={s.step}>
+          <View style={s.stepNum}><ThemedText style={s.stepNumText}>{i + 1}</ThemedText></View>
+          <ThemedText style={[s.hint, { flex: 1, color: '#374151' }]}>{t}</ThemedText>
+        </View>
+      ))}
+      <ThemedText style={s.hint}>
+        Anything outside your limits waits for {who === 'you' ? 'you' : 'the team'} to check. It never puts a price or contact details in what it writes.
+      </ThemedText>
+    </View>
+  );
+}
+
 export function HandsOffForm({ value: h, onChange, agentName, team, suggested }: FormProps) {
   const set = (patch: Partial<AgentHandsOff>) => onChange({ ...h, ...patch });
   const [minText, setMinText] = useState(h.quote_min?.toString() ?? '');
@@ -87,6 +118,7 @@ export function HandsOffForm({ value: h, onChange, agentName, team, suggested }:
   useEffect(() => { setMinText(h.quote_min?.toString() ?? ''); setMaxText(h.quote_max?.toString() ?? ''); }, [h.quote_min, h.quote_max]);
   return (
     <View style={{ gap: 12 }}>
+      <HowItWorks agentName={agentName} team={team} on={h.on} />
       <SwitchRow title={`Let ${agentName} act for ${team ? 'the team' : 'you'}`}
         hint="It tells you first and waits 2 minutes, so you can stop it." value={h.on} onChange={(on) => set({ on })} />
       {h.on && (
@@ -195,6 +227,11 @@ const pick = (d: AgentHandsOff): AgentHandsOff => ({
 
 const s = StyleSheet.create({
   rule: { height: 1, backgroundColor: '#F3F4F6' },
+  how: { gap: 8, padding: 12, borderRadius: 14, backgroundColor: '#F9FAFB', borderWidth: 1, borderColor: '#F3F4F6' },
+  howTitle: { fontSize: 13.5, lineHeight: 19, fontFamily: Fonts.poppinsBold, color: '#111827' },
+  step: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  stepNum: { width: 20, height: 20, borderRadius: 10, marginTop: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFCE48' },
+  stepNumText: { fontSize: 11, lineHeight: 14, fontFamily: Fonts.poppinsBold, color: '#111827' },
   label: { fontSize: 13.5, lineHeight: 19, fontFamily: Fonts.poppinsSemiBold, color: '#111827' },
   hint: { fontSize: 12, lineHeight: 17, fontFamily: Fonts.poppins, color: '#6B7280' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
