@@ -4,7 +4,6 @@ import { MyBusinessState } from '@/hooks/use-my-business';
 import { listedTeamJobs, needsSomeoneElse } from '@/services/api';
 import { router } from 'expo-router';
 import { AlertTriangle, Check, Clock, Inbox, UserPlus, Users } from 'lucide-react-native';
-import { TeamAgentHomeCard } from '@/components/agent/agent-home-card';
 import { BusinessTabs } from './business-tabs';
 import React from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
@@ -18,7 +17,7 @@ const go = (pathname: string, params?: Record<string, string>) => router.push((p
 // The home screen's Team side (docs/BUSINESS_PROVIDERS_DESIGN.md §3–4): what
 // the team can take and what it's doing, each one tap from acting on it.
 // Choosing who does a job happens on Team jobs, opened on that job.
-export function TeamPanel({ state, agentKey, showAgent = true }: { state: MyBusinessState; agentKey?: number; showAgent?: boolean }) {
+export function TeamPanel({ state }: { state: MyBusinessState }) {
   const business = state.data?.business;
   const board = state.board;
   if (!business) return null;
@@ -29,9 +28,6 @@ export function TeamPanel({ state, agentKey, showAgent = true }: { state: MyBusi
   return (
     <View style={{ gap: 20 }}>
       <BusinessTabs current="overview" badges={{ business: state.joinRequests.length }} />
-
-      {/* Team Rez first in the Overview: jobs it picked, or an offer to set it up. */}
-      {showAgent && <TeamAgentHomeCard reloadKey={agentKey} />}
 
       {/* Providers asking to join: always here for the owner (who answers
           them), so there's one place to look — decided on their profile. */}

@@ -18,7 +18,7 @@ import { useAvailability, useJobAlerts, useMySkills, useProviderProfile, useSetA
 import { useAppConfig } from '@/services/queries/app-config';
 import TermsUpdatedBanner from '@/components/terms-updated-banner';
 import PausedBanner from '@/components/paused-banner';
-import { AgentHomeCard } from '@/components/agent/agent-home-card';
+import { REZ_FAB_CLEARANCE, RezFab } from '@/components/agent/agent-home-card';
 import ScheduledMaintenanceBanner from '@/components/scheduled-maintenance-banner';
 import {
   Clock,
@@ -1751,7 +1751,7 @@ const filteredJobs = jobs.filter((job) => {
 
       <ScrollView keyboardShouldPersistTaps="handled"
         style={styles.jobsList}
-        contentContainerStyle={padBottom(styles.jobsListContent, bottomInset + FAB_CLEARANCE)}
+        contentContainerStyle={padBottom(styles.jobsListContent, bottomInset + FAB_CLEARANCE + REZ_FAB_CLEARANCE)}
         showsVerticalScrollIndicator={false}
         // Near the end of All Jobs or Applied (both read from the feed): the
         // next page. The other tabs are their own, whole lists.
@@ -1769,11 +1769,8 @@ const filteredJobs = jobs.filter((job) => {
           />
         }
       >
-        {/* Their own agent: jobs it picked, or an offer to turn it on (AI_PROVIDER_AGENT_DESIGN.md).
-            Team Rez sits inside the team's Overview, under its tabs. */}
-        {!teamMode && !offline && <AgentHomeCard reloadKey={agentKey} style={{ marginBottom: 16 }} />}
         {teamMode ? (
-          <TeamPanel state={myBusiness} agentKey={offline ? undefined : agentKey} showAgent={!offline} />
+          <TeamPanel state={myBusiness} />
         ) : offline ? (
           // Opened offline with nothing cached: the shared full page (the
           // banner hides). The feed's queries reload by themselves when the
@@ -1898,6 +1895,12 @@ const filteredJobs = jobs.filter((job) => {
         buttons={[{ text: 'Continue' }]}
       />
       {appAlert.element}
+      {/* Rez floats above the rates button: their own, or Team Rez in the business view. */}
+      {!offline && (
+        <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+          <RezFab team={teamMode} reloadKey={agentKey} />
+        </View>
+      )}
     </SafeAreaView>
   );
 }

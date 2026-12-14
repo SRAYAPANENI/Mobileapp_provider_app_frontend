@@ -1,117 +1,103 @@
 import { ThemedText } from '@/components/themed-text';
 import { Fonts } from '@/constants/theme';
+import { useBottomInset } from '@/hooks/use-bottom-inset';
 import { SkoFyApi } from '@/services/api';
 import { router, useFocusEffect } from 'expo-router';
-import { ChevronRight, Sparkles } from 'lucide-react-native';
-import React, { useCallback, useState } from 'react';
-import { StyleProp, StyleSheet, TouchableOpacity, View, ViewStyle } from 'react-native';
+import { Pause, Sparkles } from 'lucide-react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Keyboard, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 
-type State = { name: string; enabled: boolean; available: boolean; picks: number; paused: boolean; picksOn: boolean };
+type State = {
+  label: string;
+  /** On: dark with a yellow spark. Off: white — a tap offers to turn it on. */
+  on: boolean;
+  paused: boolean;
+  /** Jobs waiting on them (picked, or about to be applied for). */
+  waiting: number;
+  go: () => void;
+};
 
-// The way to the provider's agent from home (docs/AI_PROVIDER_AGENT_DESIGN.md
-// §4): how many jobs it picked, or an offer to turn it on. Hidden if it
-// can't load — home never waits on it.
-export function AgentHomeCard({ reloadKey, style }: { reloadKey?: number; style?: StyleProp<ViewStyle> }) {
+async function ownState(): Promise<State | null> {
+  const settings = await SkoFyApi.agent.settings();
+  if (!settings.available) return null;
+  const waiting = settings.enabled ? (await SkoFyApi.agent.picks()).length : 0;
+  return {
+    label: settings.name, on: settings.enabled, paused: settings.enabled && !!settings.paused_until, waiting,
+    go: () => router.push({ pathname: '/agent', params: waiting ? { tab: 'picks' } : {} } as any),
+  };
+}
+
+async function teamState(): Promise<State | null> {
+  const settings = await SkoFyApi.teamAgent.settings();
+  // Off: only the owner can set it up, so only they see the way in.
+  if (!settings.enabled && !settings.is_owner) return null;
+  const waiting = settings.enabled ? (await SkoFyApi.teamAgent.picks()).length : 0;
+  return { label: 'Team Rez', on: settings.enabled, paused: false, waiting, go: () => router.push('/team-agent' as any) };
+}
+
+// Room the home list leaves under its last item for this button and the
+// rates button under it.
+export const REZ_FAB_CLEARANCE = 60;
+
+// The way to Rez from home (docs/AI_PROVIDER_AGENT_DESIGN.md §4): a round
+// button floating just above the rates button (components/rates/rates-fab.tsx)
+// — it used to be a card above the jobs, pushing them down the screen, and the
+// header has no room. `team`: the business view, so Team Rez. Hidden when it
+// can't load (home never waits on it) and while the keyboard is up.
+export function RezFab({ team, reloadKey }: { team: boolean; reloadKey?: number }) {
+  const bottomInset = useBottomInset();
   const [state, setState] = useState<State | null>(null);
-
+  const [keyboardUp, setKeyboardUp] = useState(false);
+  useEffect(() => {
+    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => setKeyboardUp(true));
+    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setKeyboardUp(false));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
   const load = useCallback(async () => {
     try {
-      const settings = await SkoFyApi.agent.settings();
-      const picks = settings.enabled ? (await SkoFyApi.agent.picks()).length : 0;
-      setState({ name: settings.name, enabled: settings.enabled, available: settings.available, picks,
-        paused: !!settings.paused_until, picksOn: settings.picks_on ?? true });
+      setState(await (team ? teamState() : ownState()));
     } catch {
       setState(null);
     }
-  }, []);
+  }, [team]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useFocusEffect(useCallback(() => { load(); }, [load, reloadKey]));
 
-  if (!state || !state.available) return null;
-  const { name, enabled, picks, paused, picksOn } = state;
-  const found = `${picks} job${picks === 1 ? '' : 's'} picked for you`;
-  const line = !enabled ? `Let ${name} find jobs that fit you while you work`
-    : paused ? (picks ? `Paused for today · ${found}` : 'Paused for today')
-      : picks ? found
-        : picksOn ? 'On · watching new jobs for you' : 'On · drafting your replies';
-
+  if (!state || keyboardUp) return null;
+  const { label, on, paused, waiting, go } = state;
+  const said = !on ? 'off — tap to set it up' : paused ? 'paused for today'
+    : waiting ? `${waiting} job${waiting === 1 ? '' : 's'} waiting for you` : 'on';
   return (
-    <TouchableOpacity style={[s.card, style]} activeOpacity={0.85} accessibilityRole="button"
-      accessibilityLabel={`${name}: ${line}`}
-      onPress={() => router.push({ pathname: '/agent', params: picks ? { tab: 'picks' } : {} } as any)}>
-      <View style={[s.orb, enabled && s.orbOn]}>
-        <Sparkles size={18} color={enabled ? '#111827' : '#FFCE48'} />
-      </View>
-      <View style={{ flex: 1 }}>
-        <ThemedText style={s.name}>{name}</ThemedText>
-        <ThemedText style={s.line} numberOfLines={2}>{line}</ThemedText>
-      </View>
-      {picks > 0 ? (
-        <View style={s.badge}><ThemedText style={s.badgeText}>{picks}</ThemedText></View>
-      ) : !enabled ? (
-        <View style={s.turnOn}><ThemedText style={s.turnOnText}>Turn on</ThemedText></View>
-      ) : (
-        <ChevronRight size={18} color="#9CA3AF" />
-      )}
+    <TouchableOpacity style={[s.btn, on && s.btnOn, { bottom: BOTTOM + bottomInset }]} onPress={go} activeOpacity={0.85} hitSlop={4}
+      accessibilityRole="button" accessibilityLabel={`${label}: ${said}`}>
+      <Sparkles size={22} color={on ? '#FFCE48' : '#111827'} />
+      {waiting > 0 ? (
+        <View style={s.badge}><ThemedText style={s.badgeText}>{waiting > 9 ? '9+' : waiting}</ThemedText></View>
+      ) : paused ? (
+        <View style={s.pause}><Pause size={8} color="#111827" fill="#111827" /></View>
+      ) : null}
     </TouchableOpacity>
   );
 }
 
-// Team Rez on the team's home (owner and dispatchers): jobs it picked for the
-// team, or an offer to set it up. Hidden when business agents are off.
-export function TeamAgentHomeCard({ reloadKey }: { reloadKey?: number }) {
-  const [state, setState] = useState<{ enabled: boolean; picks: number; queued: number; owner: boolean } | null>(null);
-  const load = useCallback(async () => {
-    try {
-      const settings = await SkoFyApi.teamAgent.settings();
-      const picks = settings.enabled ? await SkoFyApi.teamAgent.picks() : [];
-      setState({ enabled: settings.enabled, picks: picks.length, queued: picks.filter((p) => p.status === 'QUEUED').length,
-        owner: settings.is_owner });
-    } catch {
-      setState(null);
-    }
-  }, []);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useFocusEffect(useCallback(() => { load(); }, [load, reloadKey]));
-  if (!state || (!state.enabled && !state.owner)) return null;
-  const { enabled, picks, queued } = state;
-  const line = !enabled ? 'Let Team Rez find jobs for your team and pick who goes'
-    : queued ? `Applying for ${queued} job${queued === 1 ? '' : 's'} soon — tap to check`
-      : picks ? `${picks} job${picks === 1 ? '' : 's'} picked for the team` : 'On · watching new jobs for the team';
-  return (
-    <TouchableOpacity style={s.card} activeOpacity={0.85} accessibilityRole="button"
-      accessibilityLabel={`Team Rez: ${line}`} onPress={() => router.push('/team-agent' as any)}>
-      <View style={[s.orb, enabled && s.orbOn]}>
-        <Sparkles size={18} color={enabled ? '#111827' : '#FFCE48'} />
-      </View>
-      <View style={{ flex: 1 }}>
-        <ThemedText style={s.name}>Team Rez</ThemedText>
-        <ThemedText style={s.line} numberOfLines={2}>{line}</ThemedText>
-      </View>
-      {picks > 0 ? (
-        <View style={s.badge}><ThemedText style={s.badgeText}>{picks}</ThemedText></View>
-      ) : !enabled ? (
-        <View style={s.turnOn}><ThemedText style={s.turnOnText}>Set up</ThemedText></View>
-      ) : (
-        <ChevronRight size={18} color="#9CA3AF" />
-      )}
-    </TouchableOpacity>
-  );
-}
+// Centred over the rates button (56 wide, 18 from the right, 22 up), 12 above it.
+const SIZE = 48;
+const BOTTOM = 22 + 56 + 12;
 
 const s = StyleSheet.create({
-  // Full width of the list it sits in (the list has the side padding), so it
-  // lines up with the cards and sections under it.
-  card: {
-    flexDirection: 'row', alignItems: 'center', gap: 12,
-    paddingVertical: 14, paddingHorizontal: 16, borderRadius: 16, backgroundColor: '#111827',
+  btn: {
+    position: 'absolute', right: 18 + (56 - SIZE) / 2, width: SIZE, height: SIZE, borderRadius: SIZE / 2,
+    alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB',
+    shadowColor: '#0F172A', shadowOpacity: 0.16, shadowRadius: 12, shadowOffset: { width: 0, height: 5 }, elevation: 8,
   },
-  orb: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: '#1F2937' },
-  orbOn: { backgroundColor: '#FFCE48' },
-  name: { fontSize: 14.5, lineHeight: 20, fontFamily: Fonts.poppinsBold, color: '#FFFFFF' },
-  line: { fontSize: 12.5, lineHeight: 17, fontFamily: Fonts.poppins, color: '#D1D5DB' },
-  badge: { minWidth: 26, height: 26, borderRadius: 13, paddingHorizontal: 7, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFCE48' },
-  badgeText: { fontSize: 13, lineHeight: 17, fontFamily: Fonts.poppinsBold, color: '#111827' },
-  turnOn: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 999, backgroundColor: '#FFCE48' },
-  turnOnText: { fontSize: 12, lineHeight: 16, fontFamily: Fonts.poppinsBold, color: '#111827' },
+  btnOn: { backgroundColor: '#111827', borderColor: '#111827' },
+  badge: {
+    position: 'absolute', top: -3, right: -3, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4,
+    alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFCE48', borderWidth: 2, borderColor: '#FFFFFF',
+  },
+  badgeText: { fontSize: 10, lineHeight: 12, fontFamily: Fonts.poppinsBold, color: '#111827' },
+  pause: {
+    position: 'absolute', top: -2, right: -2, width: 16, height: 16, borderRadius: 8,
+    alignItems: 'center', justifyContent: 'center', backgroundColor: '#E5E7EB', borderWidth: 2, borderColor: '#FFFFFF',
+  },
 });
