@@ -7,12 +7,8 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 import { Image } from 'expo-image';
 import NetInfo from '@react-native-community/netinfo';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import {
-  CheckCheck,
-  ChevronLeft,
-  Phone,
-  Send,
-} from 'lucide-react-native';
+import { CheckCheck, ChevronLeft, Phone, Send } from 'lucide-react-native';
+import { AgentOrb } from '@/components/agent/agent-orb';
 import { describeChatEvent, parseChatEvent } from '@/services/chat-events';
 import { useAppConfig } from '@/services/queries/app-config';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -1059,9 +1055,12 @@ export default function ChatScreen() {
       >
         {/* The customer's agent, or theirs (hands-off) answering for them — always marked AI. */}
         {!!item.sender_label && (
-          <ThemedText style={[styles.senderLabel, isProvider && { alignSelf: 'flex-end' }]}>
-            {isProvider ? `Sent for you by ${item.sender_label}` : item.sender_label}
-          </ThemedText>
+          <View style={[styles.senderRow, isProvider && { alignSelf: 'flex-end' }]}>
+            <AgentOrb size={14} rings={false} name={item.sender_label} />
+            <ThemedText style={styles.senderLabel}>
+              {isProvider ? `Sent for you by ${item.sender_label}` : item.sender_label}
+            </ThemedText>
+          </View>
         )}
         <View style={[
           styles.messageBubble,
@@ -1339,13 +1338,19 @@ function makeStyles(t: typeof Colors.light) {
     userMessageWrapper: {
       alignSelf: 'flex-start',
     },
+    // An agent's message: its face, then who sent it.
+    senderRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      marginBottom: 4,
+      marginLeft: 4,
+    },
     senderLabel: {
       fontSize: 11,
       lineHeight: 16,
       fontFamily: Fonts.poppinsMedium,
       color: '#6B7280',
-      marginBottom: 4,
-      marginLeft: 4,
     },
     messageBubble: {
       paddingHorizontal: 16,

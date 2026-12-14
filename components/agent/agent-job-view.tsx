@@ -2,7 +2,8 @@ import { showDialog } from '@/components/alert-host';
 import { ThemedText } from '@/components/themed-text';
 import { Fonts } from '@/constants/theme';
 import { ProviderAgentJobView, SkoFyApi } from '@/services/api';
-import { Sparkles, Timer } from 'lucide-react-native';
+import { Timer } from 'lucide-react-native';
+import { AgentOrb } from './agent-orb';
 import { Countdown } from './countdown';
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
@@ -47,7 +48,7 @@ export function AgentJobView({ jobId, title, canApply, onApplied }: Props) {
     return (
       <View style={s.card}>
         <View style={s.row}>
-          <Sparkles size={16} color="#B45309" />
+          <AgentOrb size={20} rings={false} name={name} />
           <ThemedText style={s.label}>{name} {view.direct ? 'accepted this for you' : 'applied for you'}</ThemedText>
         </View>
         <ThemedText style={s.why}>{view.why}</ThemedText>
@@ -75,7 +76,7 @@ export function AgentJobView({ jobId, title, canApply, onApplied }: Props) {
   return (
     <View style={[s.card, !fits && s.cardWarn]}>
       <View style={s.row}>
-        <Sparkles size={16} color="#B45309" />
+        <AgentOrb size={20} rings={false} name={name} mood={fits ? 'ready' : 'idle'} />
         <ThemedText style={s.label}>{name}{fits ? ' thinks this one fits' : ' has a concern'}</ThemedText>
       </View>
       <ThemedText style={s.why}>{view.why}</ThemedText>

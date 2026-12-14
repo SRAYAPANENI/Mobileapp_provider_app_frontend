@@ -2,7 +2,7 @@ import { Popup } from '@/components/popup';
 import { TextInput } from '@/components/scaled-text';
 import { ThemedText } from '@/components/themed-text';
 import { Fonts } from '@/constants/theme';
-import { Sparkles } from 'lucide-react-native';
+import { AgentOrb } from './agent-orb';
 import React, { useState } from 'react';
 import { ActivityIndicator, Platform, ScrollView, StyleSheet, Switch, TouchableOpacity, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
@@ -54,7 +54,7 @@ export function ReviewSheet({ visible, title, intro, rows, saveLabel = 'Save the
         <View style={[s.sheet, { paddingBottom: Math.max(insets.bottom, Platform.OS === 'ios' ? 28 : 16) + 12 }]}>
           <View style={s.handle} />
           <View style={s.titleRow}>
-            <Sparkles size={18} color="#B45309" />
+            <AgentOrb size={22} rings={false} />
             <ThemedText style={s.title}>{title}</ThemedText>
           </View>
           <ThemedText style={s.intro}>{intro}</ThemedText>

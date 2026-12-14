@@ -3,7 +3,8 @@ import { Fonts } from '@/constants/theme';
 import { ProviderAgentPick } from '@/services/api';
 import { router } from 'expo-router';
 import { Countdown } from '@/components/agent/countdown';
-import { Clock, Globe, MapPin, Sparkles, Timer, UserCheck } from 'lucide-react-native';
+import { Clock, Globe, MapPin, Timer, UserCheck } from 'lucide-react-native';
+import { AgentOrb } from './agent-orb';
 import React from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 
@@ -37,7 +38,7 @@ export function AgentPicks({ picks, agentName, enabled, busy, onApply, onDismiss
   if (!picks.length) {
     return (
       <View style={s.empty}>
-        <Sparkles size={28} color="#D1D5DB" />
+        <AgentOrb size={44} rings={false} name={agentName} mood={enabled ? 'idle' : 'off'} />
         <ThemedText style={s.emptyTitle}>{enabled ? 'Nothing waiting' : `${agentName} is off`}</ThemedText>
         <ThemedText style={s.emptyText}>
           {enabled
@@ -75,7 +76,7 @@ export function AgentPicks({ picks, agentName, enabled, busy, onApply, onDismiss
               </View>
             </TouchableOpacity>
             <View style={s.why}>
-              <Sparkles size={14} color="#B45309" />
+              <AgentOrb size={16} rings={false} name={agentName} mood={p.status === 'QUEUED' ? 'working' : 'idle'} />
               <ThemedText style={s.whyText}>{p.why}</ThemedText>
             </View>
             {!!p.note && <ThemedText style={s.note} numberOfLines={3}>“{p.note}”</ThemedText>}

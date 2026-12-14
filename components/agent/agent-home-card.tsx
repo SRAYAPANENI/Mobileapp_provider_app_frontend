@@ -4,7 +4,8 @@ import { useBottomInset } from '@/hooks/use-bottom-inset';
 import { SkoFyApi } from '@/services/api';
 import { syncRezBoard } from '@/services/rezBoard';
 import { router, useFocusEffect } from 'expo-router';
-import { Bot, Pause, Users } from 'lucide-react-native';
+import { Pause, Users } from 'lucide-react-native';
+import { AgentOrb, OrbMood } from './agent-orb';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Keyboard, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Animated, {
@@ -18,15 +19,26 @@ type State = {
   paused: boolean;
   /** Jobs waiting on them (picked, or about to be applied for). */
   waiting: number;
+  /** Hands-off: about to apply (or take a request) unless they stop it. */
+  acting: boolean;
   go: () => void;
 };
+
+/** Its face: busy while about to act, green with jobs waiting, grey off or paused. */
+function moodOf({ on, paused, waiting, acting }: State): OrbMood {
+  if (!on || paused) return 'off';
+  if (acting) return 'working';
+  return waiting > 0 ? 'ready' : 'idle';
+}
 
 async function ownState(): Promise<State | null> {
   const settings = await SkoFyApi.agent.settings();
   if (!settings.available) return null;
-  const waiting = settings.enabled ? (await SkoFyApi.agent.picks()).length : 0;
+  const picks = settings.enabled ? await SkoFyApi.agent.picks() : [];
+  const waiting = picks.length;
   return {
     label: settings.name, on: settings.enabled, paused: settings.enabled && !!settings.paused_until, waiting,
+    acting: picks.some((p) => p.status === 'QUEUED'),
     go: () => router.push({ pathname: '/agent', params: waiting ? { tab: 'picks' } : {} } as any),
   };
 }
@@ -35,8 +47,11 @@ async function teamState(): Promise<State | null> {
   const settings = await SkoFyApi.teamAgent.settings();
   // Off: only the owner can set it up, so only they see the way in.
   if (!settings.enabled && !settings.is_owner) return null;
-  const waiting = settings.enabled ? (await SkoFyApi.teamAgent.picks()).length : 0;
-  return { label: 'Team Rez', on: settings.enabled, paused: false, waiting, go: () => router.push('/team-agent' as any) };
+  const picks = settings.enabled ? await SkoFyApi.teamAgent.picks() : [];
+  return {
+    label: 'Team Rez', on: settings.enabled, paused: false, waiting: picks.length,
+    acting: picks.some((p) => p.status === 'QUEUED'), go: () => router.push('/team-agent' as any),
+  };
 }
 
 // Room the home list leaves under its last item for this button and the
@@ -95,7 +110,7 @@ export function RezFab({ team, reloadKey }: { team: boolean; reloadKey?: number 
     <Animated.View style={[s.anchor, { bottom: BOTTOM + bottomInset }, popStyle]}>
       <TouchableOpacity style={[s.btn, on && s.btnOn]} onPress={go} activeOpacity={0.85} hitSlop={4}
         accessibilityRole="button" accessibilityLabel={`${name}: ${said}`}>
-        <Bot size={23} color={on ? '#FFCE48' : '#111827'} strokeWidth={2.2} />
+        <AgentOrb size={ORB} mood={moodOf(state)} onDark={on} name={name} />
         <Animated.View style={[s.labelWrap, labelStyle]}>
           <Text style={[s.label, on && s.labelOn]} numberOfLines={1} allowFontScaling={false}>{name}</Text>
         </Animated.View>
@@ -117,13 +132,14 @@ const CLOSE = { duration: 280, easing: Easing.in(Easing.cubic) };
 
 // Centred over the rates button (56 wide, 18 from the right, 22 up), 12 above it.
 const SIZE = 48;
+const ORB = 30;
 const BOTTOM = 22 + 56 + 12;
 
 const s = StyleSheet.create({
   // Anchored on the right, so it opens leftward over the list (like the rates button).
   anchor: { position: 'absolute', right: 18 + (56 - SIZE) / 2 },
   btn: {
-    height: SIZE, minWidth: SIZE, borderRadius: SIZE / 2, paddingHorizontal: (SIZE - 23) / 2 - 1,
+    height: SIZE, minWidth: SIZE, borderRadius: SIZE / 2, paddingHorizontal: (SIZE - ORB) / 2 - 1,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
     backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB',
     shadowColor: '#0F172A', shadowOpacity: 0.16, shadowRadius: 12, shadowOffset: { width: 0, height: 5 }, elevation: 8,

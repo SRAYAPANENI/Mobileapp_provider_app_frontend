@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
-import { Sparkles, Timer } from 'lucide-react-native';
+import { Timer } from 'lucide-react-native';
+import { AgentOrb } from '@/components/agent/agent-orb';
 import { Countdown } from '@/components/agent/countdown';
 import { Fonts } from '@/constants/theme';
 import { showDialog } from '@/components/alert-host';
@@ -154,7 +155,7 @@ export function InvoiceForm({ jobId, kind, buyingForCustomer = false, onSent }: 
       {rez && (
         <View style={r.box}>
           <View style={r.head}>
-            <Sparkles size={15} color="#B45309" />
+            <AgentOrb size={20} rings={false} name={rez.name ?? 'Rez'} mood={rez.status === 'QUEUED' ? 'working' : 'idle'} />
             <ThemedText style={r.title}>{rez.name ?? 'Rez'} priced it at ${rez.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}</ThemedText>
           </View>
           <ThemedText style={r.why}>{rez.why}</ThemedText>

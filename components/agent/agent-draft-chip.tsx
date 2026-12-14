@@ -1,7 +1,8 @@
 import { ThemedText } from '@/components/themed-text';
 import { Fonts } from '@/constants/theme';
 import { ProviderAgentDraft, SkoFyApi } from '@/services/api';
-import { Sparkles, X } from 'lucide-react-native';
+import { X } from 'lucide-react-native';
+import { AgentOrb } from './agent-orb';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 
@@ -53,7 +54,7 @@ export function AgentDraftChip({ draft, name, onUse, onDismiss }: {
       <TouchableOpacity style={s.body} onPress={onUse} accessibilityRole="button"
         accessibilityLabel={`Use ${name}'s suggested reply: ${draft.text}`}>
         <View style={s.row}>
-          <Sparkles size={13} color="#B45309" />
+          <AgentOrb size={16} rings={false} name={name} />
           <ThemedText style={s.label}>{name} suggests</ThemedText>
           <ThemedText style={s.use}>Use</ThemedText>
         </View>

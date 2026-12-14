@@ -14,7 +14,8 @@ import { usePullRefresh } from '@/hooks/use-pull-refresh';
 import { AgentHandsOff, SkoFyApi, TeamAgentPick, TeamAgentSettings, TeamAgentSwap } from '@/services/api';
 import { syncRezBoard } from '@/services/rezBoard';
 import { router, useFocusEffect } from 'expo-router';
-import { ArrowRightLeft, Bot, ChevronLeft, Clock, MapPin, Sparkles, Timer, Users, Wand2 } from 'lucide-react-native';
+import { ArrowRightLeft, ChevronLeft, Clock, MapPin, Timer, Users, Wand2 } from 'lucide-react-native';
+import { AgentOrb } from '@/components/agent/agent-orb';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, ScrollView, StatusBar, StyleSheet, TouchableOpacity, View } from 'react-native';
 
@@ -160,9 +161,9 @@ export default function TeamAgentScreen() {
           keyboardShouldPersistTaps="handled" refreshControl={refreshControl}>
           <View style={s.hero}>
             <View style={s.heroRow}>
-              <View style={[s.orb, settings.enabled && s.orbOn]}>
-                <Bot size={28} color={settings.enabled ? '#111827' : '#9CA3AF'} strokeWidth={2.2} />
-              </View>
+              <AgentOrb size={56} onDark name={'Team Rez'}
+                mood={!settings.enabled ? 'off'
+                  : picks.some((p) => p.status === 'QUEUED') ? 'working' : picks.length ? 'ready' : 'idle'} />
               <View style={{ flex: 1 }}>
                 <ThemedText style={s.kicker}>Your team&apos;s AI dispatcher</ThemedText>
                 <ThemedText style={s.heroTitle}>Team Rez</ThemedText>
@@ -254,7 +255,7 @@ export default function TeamAgentScreen() {
           {tab === 'picks' ? (
             picks.length === 0 && swaps.length === 0 ? (
               <View style={s.empty}>
-                <Sparkles size={28} color="#D1D5DB" />
+                <AgentOrb size={44} rings={false} name="Team Rez" mood={settings.enabled ? 'idle' : 'off'} />
                 <ThemedText style={s.emptyTitle}>{settings.enabled ? 'Nothing waiting' : 'Team Rez is off'}</ThemedText>
                 <ThemedText style={s.muted}>
                   When a job fits the team, it shows who could go — free then, nearest, verified for it.
@@ -279,7 +280,7 @@ export default function TeamAgentScreen() {
                   </View>
                 )}
                 <View style={s.why}>
-                  <Sparkles size={14} color="#B45309" />
+                  <AgentOrb size={16} rings={false} name="Team Rez" mood={p.status === 'QUEUED' ? 'working' : 'idle'} />
                   <ThemedText style={s.whyText}>{p.why}</ThemedText>
                 </View>
                 {p.status === 'QUEUED' && p.act_at ? (
@@ -406,8 +407,6 @@ const s = StyleSheet.create({
   body: { paddingHorizontal: 16, gap: 14 },
   hero: { backgroundColor: '#111827', borderRadius: 26, padding: 18, gap: 14 },
   heroRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  orb: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: '#1F2937' },
-  orbOn: { backgroundColor: '#FFCE48' },
   kicker: { fontSize: 11, lineHeight: 15, fontFamily: Fonts.poppinsSemiBold, color: '#FFCE48', letterSpacing: 0.8, textTransform: 'uppercase' },
   heroTitle: { fontSize: 20, lineHeight: 27, fontFamily: Fonts.poppinsBold, color: '#FFFFFF' },
   heroStatus: { fontSize: 14, lineHeight: 20, fontFamily: Fonts.poppinsMedium, color: '#E5E7EB' },

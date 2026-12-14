@@ -4,7 +4,8 @@ import { SkoFyApi } from '@/services/api';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { shrinkPhoto } from '@/services/photo';
-import { Camera, Sparkles, Undo2, X } from 'lucide-react-native';
+import { Camera, Undo2, X } from 'lucide-react-native';
+import { AgentOrb } from '@/components/agent/agent-orb';
 import React, { useState } from 'react';
 import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from 'react-native';
 
@@ -99,7 +100,7 @@ export function InspectionReportForm({ jobId, getCoords, onSubmitted, onError }:
         ) : (
           <TouchableOpacity style={[s.tidy, (findings.trim().length < 10 || tidying) && { opacity: 0.5 }]} onPress={tidy}
             disabled={findings.trim().length < 10 || tidying} accessibilityRole="button">
-            {tidying ? <ActivityIndicator size="small" color="#B45309" /> : <Sparkles size={13} color="#B45309" />}
+            {tidying ? <ActivityIndicator size="small" color="#B45309" /> : <AgentOrb size={16} rings={false} />}
             <Text style={s.tidyText}>Tidy with Rez</Text>
           </TouchableOpacity>
         )}

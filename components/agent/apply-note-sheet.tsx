@@ -8,7 +8,7 @@ import { SkoFyApi } from '@/services/api';
 import { resolveApplyGate } from '@/services/applyErrorGate';
 import { openServiceRoom } from '@/services/service-room';
 import { router } from 'expo-router';
-import { Sparkles } from 'lucide-react-native';
+import { AgentOrb } from './agent-orb';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
@@ -81,7 +81,7 @@ export function ApplyNoteSheet({ jobId, title, note, agentName, direct, onApplie
           <View style={s.handle} />
           <ThemedText style={s.title} numberOfLines={2}>{direct ? 'Accept' : 'Apply for'} “{title}”</ThemedText>
           <View style={s.byRow}>
-            <Sparkles size={14} color="#B45309" />
+            <AgentOrb size={16} rings={false} name={agentName} />
             <ThemedText style={s.by}>
               {note ? `${agentName} wrote this note for the customer. Change it as you like.` : 'Add a short note for the customer, if you like.'}
             </ThemedText>

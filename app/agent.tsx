@@ -14,7 +14,8 @@ import { usePullRefresh } from '@/hooks/use-pull-refresh';
 import { ProviderAgentPick, ProviderAgentSettings, SkoFyApi } from '@/services/api';
 import { syncRezBoard } from '@/services/rezBoard';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { Bot, CalendarClock, ChevronLeft, MessageSquareText, Pause, Play, Power, Sparkles, Target, TrendingUp } from 'lucide-react-native';
+import { CalendarClock, ChevronLeft, MessageSquareText, Pause, Play, Power, Sparkles, Target, TrendingUp } from 'lucide-react-native';
+import { AgentOrb } from '@/components/agent/agent-orb';
 import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, StatusBar, StyleSheet, TouchableOpacity, View } from 'react-native';
 
@@ -156,9 +157,9 @@ export default function AgentScreen() {
           keyboardShouldPersistTaps="handled" refreshControl={refreshControl}>
           <View style={s.hero}>
             <View style={s.heroRow}>
-              <View style={[s.orb, settings.enabled && s.orbOn]}>
-                <Bot size={28} color={settings.enabled ? '#111827' : '#9CA3AF'} strokeWidth={2.2} />
-              </View>
+              <AgentOrb size={56} onDark name={name}
+                mood={!settings.enabled || !!settings.paused_until ? 'off'
+                  : picks.some((p) => p.status === 'QUEUED') ? 'working' : picks.length ? 'ready' : 'idle'} />
               <View style={{ flex: 1 }}>
                 <ThemedText style={s.kicker}>Your AI work assistant</ThemedText>
                 <ThemedText style={s.heroTitle} numberOfLines={1}>{name}</ThemedText>
@@ -262,8 +263,6 @@ const s = StyleSheet.create({
   body: { paddingHorizontal: 16, gap: 14 },
   hero: { backgroundColor: '#111827', borderRadius: 26, padding: 18, gap: 14 },
   heroRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  orb: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: '#1F2937' },
-  orbOn: { backgroundColor: '#FFCE48' },
   kicker: { fontSize: 11, lineHeight: 15, fontFamily: Fonts.poppinsSemiBold, color: '#FFCE48', letterSpacing: 0.8, textTransform: 'uppercase' },
   heroTitle: { fontSize: 20, lineHeight: 27, fontFamily: Fonts.poppinsBold, color: '#FFFFFF' },
   heroStatus: { fontSize: 14, lineHeight: 20, fontFamily: Fonts.poppinsMedium, color: '#E5E7EB' },

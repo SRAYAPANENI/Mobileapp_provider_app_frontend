@@ -2,7 +2,8 @@ import { ThemedText } from '@/components/themed-text';
 import { Fonts } from '@/constants/theme';
 import { AgentOutcome, AgentOutcomes, SkoFyApi } from '@/services/api';
 import { router } from 'expo-router';
-import { CheckCircle2, Clock3, Lightbulb, Sparkles, XCircle } from 'lucide-react-native';
+import { CheckCircle2, Clock3, Lightbulb, XCircle } from 'lucide-react-native';
+import { AgentOrb } from './agent-orb';
 import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from 'react-native';
 
@@ -50,7 +51,7 @@ export function AgentOutcomesView({ agentName, team, reloadKey }: Props) {
   if (!applications.length) {
     return (
       <View style={s.empty}>
-        <Sparkles size={28} color="#D1D5DB" />
+        <AgentOrb size={44} rings={false} name={agentName} />
         <ThemedText style={s.emptyTitle}>No applications in the last 30 days</ThemedText>
         <ThemedText style={s.emptyText}>
           Once {team ? 'the team applies' : 'you apply'}, {agentName} shows what happened to each one and why.
@@ -105,7 +106,7 @@ export function AgentOutcomesView({ agentName, team, reloadKey }: Props) {
             </View>
             {(a.by_rez || a.rez_suggested) && (
               <View style={s.why}>
-                <Sparkles size={13} color="#B45309" />
+                <AgentOrb size={15} rings={false} name={agentName} />
                 <ThemedText style={s.whyText}>
                   <ThemedText style={s.whyLead}>{a.by_rez ? `${agentName} applied: ` : `${agentName} suggested it: `}</ThemedText>
                   {a.rez_why ?? 'it fit your skills and day.'}
