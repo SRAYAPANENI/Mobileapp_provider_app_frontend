@@ -6,6 +6,7 @@ import { Fonts } from '@/constants/theme';
 import { useButtonRowFit } from '@/hooks/use-button-row-fit';
 import { SkoFyApi } from '@/services/api';
 import { resolveApplyGate } from '@/services/applyErrorGate';
+import { openServiceRoom } from '@/services/service-room';
 import { router } from 'expo-router';
 import { Sparkles } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
@@ -46,8 +47,13 @@ export function ApplyNoteSheet({ jobId, title, note, agentName, direct, onApplie
     setSending(true);
     setError(null);
     try {
-      await SkoFyApi.agent.applyWithNote(jobId, text.trim() || null);
+      const result: any = await SkoFyApi.agent.applyWithNote(jobId, text.trim() || null);
       onApplied();
+      if (result?.hired) {
+        // A direct request accepted is a hire: straight to the job, as the job page does.
+        openServiceRoom(jobId);
+        return;
+      }
       onMessage('success', direct ? 'Accepted' : 'Applied',
         direct ? "The customer's booking is yours." : 'The customer sees your application now.');
     } catch (err: any) {
