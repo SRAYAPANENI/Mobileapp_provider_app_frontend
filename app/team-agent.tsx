@@ -78,7 +78,11 @@ export default function TeamAgentScreen() {
       });
       setSettings(s);
       setD(draftOf(s));
-      if (s.enabled) setPicks(await SkoFyApi.teamAgent.picks());
+      if (s.enabled) {
+        const [p, w] = await Promise.all([SkoFyApi.teamAgent.picks(), SkoFyApi.teamAgent.swaps()]);
+        setPicks(p);
+        setSwaps(w);
+      }
       appAlert.show('success', title, s.enabled ? 'Team Rez works this way for your team from now on.' : 'Team Rez is off.', undefined, 3000);
     } catch (err: any) {
       appAlert.show('error', 'Not saved', err?.message ?? 'Please try again.');
@@ -188,7 +192,7 @@ export default function TeamAgentScreen() {
               <View style={s.swapHead}>
                 <ArrowRightLeft size={16} color="#B91C1C" />
                 <ThemedText style={s.swapTitle}>
-                  {w.to_name ? `Send ${w.to_name.split(' ')[0]} instead of ${w.from_name.split(' ')[0]}?` : `${w.from_name.split(' ')[0]} can't make it`}
+                  {swapHeadline(w)}
                 </ThemedText>
               </View>
               <TouchableOpacity onPress={() => router.push({ pathname: '/business-job', params: { jobId: w.job_id } } as any)}
@@ -374,6 +378,14 @@ export default function TeamAgentScreen() {
       {appAlert.element}
     </View>
   );
+}
+
+/** "Send Ana instead of Sam?" — or, for a job back with the owner, "Send Ana?" */
+function swapHeadline(w: TeamAgentSwap): string {
+  const from = w.from_name.split(' ')[0];
+  const to = w.to_name?.split(' ')[0];
+  if (!to) return w.held_by_owner ? 'Nobody on the team is free for it' : `${from} can't make it — nobody else is free`;
+  return w.held_by_owner ? `Send ${to}?` : `Send ${to} instead of ${from}?`;
 }
 
 const s = StyleSheet.create({

@@ -1227,6 +1227,8 @@ export interface TeamAgentSwap {
   to_worker_id: string | null;
   to_name: string | null;
   why: string;
+  /** The job came back to the owner when its member left: it's waiting for someone, not swapping the owner out. */
+  held_by_owner: boolean;
   status: 'OPEN' | 'QUEUED' | 'NOBODY';
   act_at: string | null;
 }

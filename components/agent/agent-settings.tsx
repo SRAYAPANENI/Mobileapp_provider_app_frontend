@@ -116,6 +116,9 @@ export function AgentSettings({ settings, onSaved, onMessage }: Props) {
     if (!rec) return;
     try {
       const q = QUIET[rec.quiet];
+      // Turning Rez on goes last: if anything before it fails, nothing acts
+      // on a half-saved set-up.
+      if (rec.hands) await SkoFyApi.agent.saveHandsOff(rec.hands);
       await SkoFyApi.agent.controls({ picks_on: rec.picks_on, drafts_on: rec.drafts_on, quiet_from: q.from,
         quiet_to: q.to, timezone: deviceZone() });
       const next = await SkoFyApi.agent.save({
@@ -123,7 +126,6 @@ export function AgentSettings({ settings, onSaved, onMessage }: Props) {
         reply_notes: d.reply_notes.trim() || null, max_km: rec.max_km, min_notice_hours: rec.min_notice_hours,
         skill_ids: d.skill_ids,
       });
-      if (rec.hands) await SkoFyApi.agent.saveHandsOff(rec.hands);
       setD(draftOf(next));
       saved.current = draftOf(next);
       onSaved(next);
