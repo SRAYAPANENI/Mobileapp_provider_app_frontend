@@ -2,7 +2,8 @@ import { ThemedText } from '@/components/themed-text';
 import { Fonts } from '@/constants/theme';
 import { ProviderAgentPick } from '@/services/api';
 import { router } from 'expo-router';
-import { Clock, Globe, MapPin, Sparkles, UserCheck } from 'lucide-react-native';
+import { Countdown } from '@/components/agent/countdown';
+import { Clock, Globe, MapPin, Sparkles, Timer, UserCheck } from 'lucide-react-native';
 import React from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 
@@ -14,6 +15,8 @@ interface Props {
   onApply: (pick: ProviderAgentPick) => void;
   onDismiss: (pick: ProviderAgentPick) => void;
   onDecline: (pick: ProviderAgentPick) => void;
+  /** Hands-off: stop it acting on a queued pick (it stays theirs). */
+  onStop?: (pick: ProviderAgentPick) => void;
 }
 
 const when = (iso: string | null) => {
@@ -30,7 +33,7 @@ const when = (iso: string | null) => {
 // What the agent found (docs/AI_PROVIDER_AGENT_DESIGN.md §1): jobs worth
 // applying for, with why; direct requests first, with its view either way.
 // Nothing is sent until the provider taps.
-export function AgentPicks({ picks, agentName, enabled, busy, onApply, onDismiss, onDecline }: Props) {
+export function AgentPicks({ picks, agentName, enabled, busy, onApply, onDismiss, onDecline, onStop }: Props) {
   if (!picks.length) {
     return (
       <View style={s.empty}>
@@ -76,6 +79,22 @@ export function AgentPicks({ picks, agentName, enabled, busy, onApply, onDismiss
               <ThemedText style={s.whyText}>{p.why}</ThemedText>
             </View>
             {!!p.note && <ThemedText style={s.note} numberOfLines={3}>“{p.note}”</ThemedText>}
+            {p.status === 'QUEUED' && p.act_at ? (
+              <View style={s.queued}>
+                <Timer size={16} color="#111827" />
+                <View style={{ flex: 1 }}>
+                  <ThemedText style={s.queuedTitle}>
+                    {p.direct ? `${agentName} takes this request in ` : `${agentName} applies in `}
+                    <Countdown at={p.act_at} style={s.queuedTitle} />
+                  </ThemedText>
+                  <ThemedText style={s.queuedHint}>Hands-off is on. Stop it and the choice is yours again.</ThemedText>
+                </View>
+                <TouchableOpacity style={s.stop} disabled={busy === p.job_id} onPress={() => onStop?.(p)}
+                  accessibilityRole="button" accessibilityLabel={`Stop ${agentName}`}>
+                  <ThemedText style={s.stopText}>Stop</ThemedText>
+                </TouchableOpacity>
+              </View>
+            ) : (
             <View style={s.row}>
               <TouchableOpacity style={s.secondary} disabled={busy === p.job_id} accessibilityRole="button"
                 onPress={() => (p.direct ? onDecline(p) : onDismiss(p))}>
@@ -86,6 +105,7 @@ export function AgentPicks({ picks, agentName, enabled, busy, onApply, onDismiss
                 <ThemedText style={s.primaryText}>{p.direct ? 'Accept' : p.note ? 'Apply with note' : 'Apply'}</ThemedText>
               </TouchableOpacity>
             </View>
+            )}
           </View>
         );
       })}
@@ -116,5 +136,13 @@ const s = StyleSheet.create({
   secondaryText: { fontSize: 13.5, lineHeight: 19, fontFamily: Fonts.poppinsSemiBold, color: '#374151' },
   primary: { flex: 1, paddingVertical: 11, borderRadius: 12, alignItems: 'center', backgroundColor: '#FFCE48' },
   primaryQuiet: { backgroundColor: '#F3F4F6' },
+  queued: {
+    flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 14,
+    backgroundColor: '#FFF7D6', borderWidth: 1, borderColor: '#FDE68A',
+  },
+  queuedTitle: { fontSize: 13.5, lineHeight: 19, fontFamily: Fonts.poppinsBold, color: '#111827' },
+  queuedHint: { fontSize: 11.5, lineHeight: 16, fontFamily: Fonts.poppins, color: '#6B7280' },
+  stop: { paddingHorizontal: 16, paddingVertical: 9, borderRadius: 12, backgroundColor: '#111827' },
+  stopText: { fontSize: 13, lineHeight: 18, fontFamily: Fonts.poppinsBold, color: '#FFFFFF' },
   primaryText: { fontSize: 13.5, lineHeight: 19, fontFamily: Fonts.poppinsBold, color: '#111827' },
 });

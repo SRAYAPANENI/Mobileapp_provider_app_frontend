@@ -4,7 +4,7 @@ import { SkoFyApi } from '@/services/api';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { shrinkPhoto } from '@/services/photo';
-import { Camera, X } from 'lucide-react-native';
+import { Camera, Sparkles, Undo2, X } from 'lucide-react-native';
 import React, { useState } from 'react';
 import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from 'react-native';
 
@@ -24,6 +24,22 @@ interface Props {
 export function InspectionReportForm({ jobId, getCoords, onSubmitted, onError }: Props) {
   const [findings, setFindings] = useState('');
   const [result, setResult] = useState<'QUOTE' | 'NO_WORK'>('QUOTE');
+  // "Tidy with Rez": their rough words written up clearly — only what they
+  // wrote, returned for them to read and send. Undo puts theirs back.
+  const [tidying, setTidying] = useState(false);
+  const [before, setBefore] = useState<string | null>(null);
+  const tidy = async () => {
+    setTidying(true);
+    try {
+      const { findings: text } = await SkoFyApi.agent.reportDraft(jobId, findings.trim(), result === 'QUOTE');
+      setBefore(findings);
+      setFindings(text);
+    } catch (err: any) {
+      onError('Rez couldn’t tidy it', err?.message ?? 'Your own words are fine to send.');
+    } finally {
+      setTidying(false);
+    }
+  };
   const [photos, setPhotos] = useState<{ uri: string; mimeType: string }[]>([]);
   const [sending, setSending] = useState(false);
 
@@ -70,10 +86,25 @@ export function InspectionReportForm({ jobId, getCoords, onSubmitted, onError }:
         placeholder="What did you find? e.g. The compressor fan is seized; the coil is clean."
         placeholderTextColor="#9CA3AF"
         value={findings}
-        onChangeText={setFindings}
+        onChangeText={(t) => { setFindings(t); setBefore(null); }}
         multiline
         maxLength={2000}
       />
+      <View style={s.tidyRow}>
+        {before != null ? (
+          <TouchableOpacity style={s.tidy} onPress={() => { setFindings(before); setBefore(null); }} accessibilityRole="button">
+            <Undo2 size={13} color="#374151" />
+            <Text style={s.tidyText}>Undo — my words</Text>
+          </TouchableOpacity>
+        ) : (
+          <TouchableOpacity style={[s.tidy, (findings.trim().length < 10 || tidying) && { opacity: 0.5 }]} onPress={tidy}
+            disabled={findings.trim().length < 10 || tidying} accessibilityRole="button">
+            {tidying ? <ActivityIndicator size="small" color="#B45309" /> : <Sparkles size={13} color="#B45309" />}
+            <Text style={s.tidyText}>Tidy with Rez</Text>
+          </TouchableOpacity>
+        )}
+        <Text style={s.tidyHint}>{before != null ? 'Rez wrote this from your notes. Read it before sending.' : 'Write rough notes; Rez writes them up.'}</Text>
+      </View>
       <View style={s.toggle}>
         {([['QUOTE', 'Work needed'], ['NO_WORK', 'No work needed']] as const).map(([key, label]) => (
           <TouchableOpacity key={key} style={[s.chip, result === key && s.chipOn]} onPress={() => setResult(key)}>
@@ -105,6 +136,13 @@ export function InspectionReportForm({ jobId, getCoords, onSubmitted, onError }:
 }
 
 const s = StyleSheet.create({
+  tidyRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: -2 },
+  tidy: {
+    flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 11, paddingVertical: 6,
+    borderRadius: 999, backgroundColor: '#FFFBEB', borderWidth: 1, borderColor: '#FDE68A',
+  },
+  tidyText: { fontSize: 12, lineHeight: 16, fontFamily: Fonts.poppinsSemiBold, color: '#92400E' },
+  tidyHint: { flex: 1, fontSize: 11, lineHeight: 15, fontFamily: Fonts.poppins, color: '#6B7280' },
   card: { marginBottom: 10, padding: 12, borderRadius: 14, backgroundColor: '#F9FAFB', borderWidth: 1, borderColor: '#E5E7EB', gap: 8 },
   title: { fontSize: 14.5, lineHeight: 20, fontFamily: Fonts.poppinsBold, color: '#111827' },
   hint: { fontSize: 12, lineHeight: 16, fontFamily: Fonts.poppins, color: '#6B7280' },

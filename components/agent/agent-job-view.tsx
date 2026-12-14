@@ -2,7 +2,8 @@ import { showDialog } from '@/components/alert-host';
 import { ThemedText } from '@/components/themed-text';
 import { Fonts } from '@/constants/theme';
 import { ProviderAgentJobView, SkoFyApi } from '@/services/api';
-import { Sparkles } from 'lucide-react-native';
+import { Sparkles, Timer } from 'lucide-react-native';
+import { Countdown } from './countdown';
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { ApplyNoteSheet } from './apply-note-sheet';
@@ -31,7 +32,45 @@ export function AgentJobView({ jobId, title, canApply, onApplied }: Props) {
     return () => { live = false; };
   }, [jobId]);
 
-  if (!view || view.status !== 'OPEN' || !canApply) return null;
+  const stop = async () => {
+    try {
+      await SkoFyApi.agent.stopPick(jobId);
+      setView((v) => (v ? { ...v, status: 'OPEN', act_at: null } : v));
+    } catch (err: any) {
+      showDialog('Too late to stop', err?.message ?? 'Please check your jobs.', undefined, { type: 'error' });
+    }
+  };
+
+  if (!view) return null;
+  // Hands-off: it applied for them — say so, and why.
+  if (view.status === 'APPLIED' && view.by_rez) {
+    return (
+      <View style={s.card}>
+        <View style={s.row}>
+          <Sparkles size={16} color="#B45309" />
+          <ThemedText style={s.label}>{name} {view.direct ? 'accepted this for you' : 'applied for you'}</ThemedText>
+        </View>
+        <ThemedText style={s.why}>{view.why}</ThemedText>
+      </View>
+    );
+  }
+  if (view.status === 'QUEUED' && view.act_at && canApply) {
+    return (
+      <View style={s.card}>
+        <View style={s.row}>
+          <Timer size={16} color="#B45309" />
+          <ThemedText style={[s.label, { flex: 1 }]}>
+            {name} {view.direct ? 'accepts' : 'applies'} in <Countdown at={view.act_at} style={s.label} />
+          </ThemedText>
+          <TouchableOpacity style={s.stop} onPress={stop} accessibilityRole="button" accessibilityLabel={`Stop ${name}`}>
+            <ThemedText style={s.stopText}>Stop</ThemedText>
+          </TouchableOpacity>
+        </View>
+        <ThemedText style={s.why}>{view.why}</ThemedText>
+      </View>
+    );
+  }
+  if (view.status !== 'OPEN' || !canApply) return null;
   const fits = view.verdict === 'APPLY';
   return (
     <View style={[s.card, !fits && s.cardWarn]}>
@@ -72,5 +111,7 @@ const s = StyleSheet.create({
   why: { fontSize: 13, lineHeight: 19, fontFamily: Fonts.poppins, color: '#78350F' },
   note: { fontSize: 13, lineHeight: 19, fontFamily: Fonts.poppins, color: '#374151', fontStyle: 'italic' },
   button: { paddingVertical: 11, borderRadius: 12, alignItems: 'center', backgroundColor: '#FFCE48' },
+  stop: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 10, backgroundColor: '#111827' },
+  stopText: { fontSize: 12.5, lineHeight: 17, fontFamily: Fonts.poppinsBold, color: '#FFFFFF' },
   buttonText: { fontSize: 13.5, lineHeight: 19, fontFamily: Fonts.poppinsBold, color: '#111827' },
 });

@@ -1,5 +1,6 @@
 import { useAppAlert } from '@/components/app-alert';
 import { AgentDay } from '@/components/agent/agent-day';
+import { AgentOutcomesView } from '@/components/agent/agent-outcomes';
 import { AgentPicks } from '@/components/agent/agent-picks';
 import { AgentSettings } from '@/components/agent/agent-settings';
 import { ApplyNoteSheet } from '@/components/agent/apply-note-sheet';
@@ -9,11 +10,11 @@ import { padBottom, useBottomInset } from '@/hooks/use-bottom-inset';
 import { usePullRefresh } from '@/hooks/use-pull-refresh';
 import { ProviderAgentPick, ProviderAgentSettings, SkoFyApi } from '@/services/api';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { CalendarClock, ChevronLeft, MessageSquareText, Pause, Play, Power, Sparkles, Target } from 'lucide-react-native';
+import { CalendarClock, ChevronLeft, MessageSquareText, Pause, Play, Power, Sparkles, Target, TrendingUp } from 'lucide-react-native';
 import React, { useCallback, useState } from 'react';
 import { ActivityIndicator, ScrollView, StatusBar, StyleSheet, TouchableOpacity, View } from 'react-native';
 
-type Tab = 'picks' | 'day' | 'settings';
+type Tab = 'picks' | 'day' | 'results' | 'settings';
 
 // The provider's own agent (docs/AI_PROVIDER_AGENT_DESIGN.md): it watches new
 // jobs, has a view on direct requests, drafts chat replies and plans the day.
@@ -75,6 +76,21 @@ export default function AgentScreen() {
       appAlert.show('error', 'Not changed', err?.message ?? 'Please try again.');
     } finally {
       setSwitching(false);
+    }
+  };
+
+  // Hands-off: stopped inside the window, the pick stays theirs to act on.
+  const stop = async (pick: ProviderAgentPick) => {
+    setBusy(pick.job_id);
+    try {
+      await SkoFyApi.agent.stopPick(pick.job_id);
+      setPicks((all) => all.map((p) => (p.job_id === pick.job_id ? { ...p, status: 'OPEN', act_at: null } : p)));
+      appAlert.show('info', `${name} stopped`, "It won't act on this one. It's yours to decide.", undefined, 2500);
+    } catch (err: any) {
+      appAlert.show('error', 'Too late to stop', err?.message ?? 'Please check your jobs.');
+      load();
+    } finally {
+      setBusy(null);
     }
   };
 
@@ -161,11 +177,12 @@ export default function AgentScreen() {
               <Trust icon={<Target size={14} color="#FFCE48" />} text="Finds jobs that fit you" />
               <Trust icon={<MessageSquareText size={14} color="#FFCE48" />} text="Drafts replies you send" />
               <Trust icon={<CalendarClock size={14} color="#FFCE48" />} text="Plans your day" />
+              <Trust icon={<TrendingUp size={14} color="#FFCE48" />} text="Shows why you win or lose" />
             </View>
           </View>
 
           <View style={s.tabs} accessibilityRole="tablist">
-            {([['picks', `Picks${picks.length ? ` (${picks.length})` : ''}`], ['day', 'Your day'], ['settings', 'Settings']] as [Tab, string][])
+            {([['picks', `Picks${picks.length ? ` (${picks.length})` : ''}`], ['day', 'Day'], ['results', 'Results'], ['settings', 'Settings']] as [Tab, string][])
               .map(([t, label]) => (
                 <TouchableOpacity key={t} style={[s.tab, tab === t && s.tabOn]} onPress={() => setTab(t)}
                   accessibilityRole="tab" accessibilityState={{ selected: tab === t }}>
@@ -178,9 +195,12 @@ export default function AgentScreen() {
             <AgentPicks picks={picks} agentName={name} enabled={settings.enabled} busy={busy}
               onApply={setApplying}
               onDismiss={(p) => act(p, () => SkoFyApi.agent.dismiss(p.job_id), `${name} won't show it again`)}
-              onDecline={(p) => act(p, () => SkoFyApi.jobs.declineDirectRequest(p.job_id), 'Declined')} />
+              onDecline={(p) => act(p, () => SkoFyApi.jobs.declineDirectRequest(p.job_id), 'Declined')}
+              onStop={stop} />
           ) : tab === 'day' ? (
             <AgentDay reloadKey={dayKey} />
+          ) : tab === 'results' ? (
+            <AgentOutcomesView agentName={name} reloadKey={dayKey} />
           ) : (
             <AgentSettings settings={settings} onSaved={setSettings}
               onMessage={(kind, title, message) => appAlert.show(kind, title, message, undefined, 3000)} />

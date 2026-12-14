@@ -1128,6 +1128,9 @@ export interface ProviderAgentPick {
   city: string | null;
   distance_km: number | null;
   created_at: string;
+  /** QUEUED: hands-off, it applies (or takes the request) at act_at unless stopped. */
+  status?: 'OPEN' | 'QUEUED';
+  act_at?: string | null;
 }
 
 export interface ProviderAgentJobView {
@@ -1135,7 +1138,94 @@ export interface ProviderAgentJobView {
   why: string;
   note: string | null;
   direct: boolean;
-  status: 'OPEN' | 'APPLIED' | 'DECLINED' | 'DISMISSED' | 'CLOSED';
+  status: 'OPEN' | 'QUEUED' | 'APPLIED' | 'DECLINED' | 'DISMISSED' | 'CLOSED';
+  act_at?: string | null;
+  /** It applied for them, hands-off. */
+  by_rez?: boolean;
+}
+
+/** What Rez may do alone (docs/AI_PROVIDER_AGENT_DESIGN.md §7–§8). */
+export interface AgentHandsOff {
+  on: boolean;
+  auto_apply: boolean;
+  /** A person's own direct requests that fit their day; never a team's. */
+  auto_accept_direct: boolean;
+  auto_reply: boolean;
+  daily_applies: number;
+  /** Quotes it may send alone sit inside this range; no max: it never sends alone. */
+  quote_min: number | null;
+  quote_max: number | null;
+  /** Counter-offers at or above this share of the quote are accepted. */
+  counter_floor_percent: number;
+}
+
+export interface ProviderHandsOff extends AgentHandsOff {
+  /** Switched on by Dodorez (PROVIDER_AGENT_AUTONOMY_ENABLED). */
+  available: boolean;
+  /** A starting range from their past jobs or jobs nearby — shown, never saved by itself. */
+  suggested: { quote_min: number; quote_max: number; from: string } | null;
+}
+
+export interface AgentQuoteDraft {
+  amount: number;
+  materials: { name: string; quantity: number; unit_cost: number }[];
+  notes: string | null;
+  why: string;
+  status: 'DRAFT' | 'QUEUED' | 'STOPPED';
+  /** QUEUED: sent at this time unless stopped. */
+  send_at: string | null;
+  /** Why it waits for them instead of sending alone. */
+  asked_why: string | null;
+  range_low: number | null;
+  range_high: number | null;
+}
+
+export interface AgentOutcome {
+  job_id: string;
+  title: string;
+  skill_name: string;
+  worker_name?: string | null;
+  applied_at: string;
+  result: 'WAITING' | 'HIRED' | 'OTHER_HIRED' | 'TURNED_DOWN' | 'WITHDRAWN' | 'NOBODY_HIRED';
+  headline: string;
+  by_rez: boolean;
+  rez_suggested: boolean;
+  rez_why: string | null;
+  quote_status: string | null;
+  reasons: { code: string; text: string }[];
+}
+
+export interface AgentOutcomes {
+  summary: { applied: number; hired: number; lost: number; quotes_rejected: number };
+  tips: { reason: string; times: number; out_of: number; text: string }[];
+  applications: AgentOutcome[];
+}
+
+/** Team Rez: a business's agent (owner sets it up, dispatchers use it). */
+export interface TeamAgentSettings {
+  enabled: boolean;
+  wishes: string | null;
+  reply_notes: string | null;
+  max_km: number | null;
+  min_notice_hours: number;
+  hands_off: AgentHandsOff;
+  hands_off_available: boolean;
+  is_owner: boolean;
+}
+
+export interface TeamAgentPick {
+  job_id: string;
+  title: string;
+  skill_name: string;
+  worker_id: string | null;
+  worker_name: string | null;
+  why: string;
+  note: string | null;
+  status: 'OPEN' | 'QUEUED';
+  act_at: string | null;
+  scheduled_at: string | null;
+  city: string | null;
+  created_at: string;
 }
 
 export interface ProviderDayStop {
@@ -2364,6 +2454,38 @@ export const SkoFyApi = {
     /** Their booked jobs for the 24 hours from `start` (the start of their day). */
     day: async (start: Date): Promise<{ stops: ProviderDayStop[]; tight: number }> =>
       request(`/providers/me/agent/day?start=${encodeURIComponent(localIso(start))}`) as any,
+    handsOff: async (): Promise<ProviderHandsOff> => request('/providers/me/agent/hands-off') as any,
+    saveHandsOff: async (body: AgentHandsOff): Promise<ProviderHandsOff> =>
+      request('/providers/me/agent/hands-off', { method: 'PUT', body: JSON.stringify(body) }) as any,
+    /** Inside the window: it doesn't act; the pick stays theirs. */
+    stopPick: async (jobId: string) => request(`/providers/me/agent/picks/${jobId}/stop`, { method: 'POST' }),
+    quoteFor: async (jobId: string): Promise<AgentQuoteDraft | null> =>
+      request(`/providers/me/agent/quotes/${jobId}`) as any,
+    stopQuote: async (jobId: string) => request(`/providers/me/agent/quotes/${jobId}/stop`, { method: 'POST' }),
+    /** Their rough notes tidied into the report — returned to them, never sent. */
+    reportDraft: async (jobId: string, notes: string, workNeeded: boolean): Promise<{ findings: string }> =>
+      request(`/providers/me/agent/jobs/${jobId}/report-draft`, {
+        method: 'POST', body: JSON.stringify({ notes, work_needed: workNeeded }),
+      }) as any,
+    outcomes: async (): Promise<AgentOutcomes> => request('/providers/me/agent/outcomes') as any,
+  },
+
+  // ── Team Rez (a business's agent) ───────────────────────────────────────
+  teamAgent: {
+    settings: async (): Promise<TeamAgentSettings> => request('/businesses/me/agent') as any,
+    save: async (body: {
+      enabled: boolean; wishes: string | null; reply_notes: string | null; max_km: number | null;
+      min_notice_hours: number; hands_off: Omit<AgentHandsOff, 'auto_accept_direct'>;
+    }): Promise<TeamAgentSettings> =>
+      request('/businesses/me/agent', { method: 'PUT', body: JSON.stringify(body) }) as any,
+    picks: async (): Promise<TeamAgentPick[]> => request('/businesses/me/agent/picks') as any,
+    apply: async (jobId: string, workerId: string | null, note: string | null) =>
+      request(`/businesses/me/agent/picks/${jobId}/apply`, {
+        method: 'POST', body: JSON.stringify({ worker_id: workerId, note }),
+      }),
+    dismiss: async (jobId: string) => request(`/businesses/me/agent/picks/${jobId}/dismiss`, { method: 'POST' }),
+    stop: async (jobId: string) => request(`/businesses/me/agent/picks/${jobId}/stop`, { method: 'POST' }),
+    outcomes: async (): Promise<AgentOutcomes> => request('/businesses/me/agent/outcomes') as any,
   },
 
   // ── Strikes (docs/MONEY_RULES_DESIGN.md §10) ─────────────────────────────

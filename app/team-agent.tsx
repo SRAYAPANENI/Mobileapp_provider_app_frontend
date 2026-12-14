@@ -1,0 +1,359 @@
+import { useAppAlert } from '@/components/app-alert';
+import { AgentOutcomesView } from '@/components/agent/agent-outcomes';
+import { Countdown } from '@/components/agent/countdown';
+import { HANDS_OFF_DEFAULT, HandsOffForm, handsOffProblem, handsOffReviewRows, recommendedHandsOff } from '@/components/agent/hands-off-settings';
+import { ReviewSheet } from '@/components/agent/review-sheet';
+import { Chip, Section, SwitchRow } from '@/components/agent/settings-parts';
+import { TextInput } from '@/components/scaled-text';
+import { ThemedText } from '@/components/themed-text';
+import { Fonts } from '@/constants/theme';
+import { padBottom, useBottomInset } from '@/hooks/use-bottom-inset';
+import { usePullRefresh } from '@/hooks/use-pull-refresh';
+import { AgentHandsOff, SkoFyApi, TeamAgentPick, TeamAgentSettings } from '@/services/api';
+import { router, useFocusEffect } from 'expo-router';
+import { ChevronLeft, Clock, MapPin, Sparkles, Timer, Users, Wand2 } from 'lucide-react-native';
+import React, { useCallback, useMemo, useState } from 'react';
+import { ActivityIndicator, ScrollView, StatusBar, StyleSheet, TouchableOpacity, View } from 'react-native';
+
+type Tab = 'picks' | 'results' | 'settings';
+const DISTANCES = [10, 25, 50, 80];
+const NOTICE = [0, 2, 4, 12, 24];
+const TEXT_MAX = 500;
+
+type Draft = { enabled: boolean; wishes: string; reply_notes: string; max_km: number | null; min_notice_hours: number; hands_off: AgentHandsOff };
+const draftOf = (s: TeamAgentSettings): Draft => ({
+  enabled: s.enabled, wishes: s.wishes ?? '', reply_notes: s.reply_notes ?? '', max_km: s.max_km,
+  min_notice_hours: s.min_notice_hours, hands_off: { ...HANDS_OFF_DEFAULT, ...s.hands_off, auto_accept_direct: false },
+});
+// "Use recommended" for a team: always reviewed on a sheet before saving.
+const RECOMMENDED = { max_km: 25, min_notice_hours: 2 };
+
+const when = (iso: string | null) => (iso
+  ? new Date(iso).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+  : 'Any time');
+
+// Team Rez (docs/AI_PROVIDER_AGENT_DESIGN.md §10): a business's agent. It
+// finds jobs for the team and the member who could go, by every check
+// applying would make. The owner sets it up; the owner and dispatchers use it.
+// It never takes a direct request — those are the person's.
+export default function TeamAgentScreen() {
+  const bottomInset = useBottomInset();
+  const appAlert = useAppAlert();
+  const [tab, setTab] = useState<Tab>('picks');
+  const [settings, setSettings] = useState<TeamAgentSettings | null>(null);
+  const [picks, setPicks] = useState<TeamAgentPick[]>([]);
+  const [d, setD] = useState<Draft | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [rec, setRec] = useState<Draft | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  const load = useCallback(async () => {
+    try {
+      const s = await SkoFyApi.teamAgent.settings();
+      setSettings(s);
+      setD(draftOf(s));
+      setPicks(s.enabled ? await SkoFyApi.teamAgent.picks() : []);
+      setFailed(null);
+    } catch (err: any) {
+      setFailed(err?.message ?? "Couldn't load Team Rez. Check your connection.");
+    }
+    setReloadKey((k) => k + 1);
+  }, []);
+  useFocusEffect(useCallback(() => { load(); }, [load]));
+  const refreshControl = usePullRefresh(load);
+  const dirty = useMemo(() => !!settings && !!d && JSON.stringify(d) !== JSON.stringify(draftOf(settings)), [d, settings]);
+
+  const store = async (next: Draft, title: string) => {
+    setSaving(true);
+    try {
+      const { auto_accept_direct: _ignored, ...hands } = next.hands_off;
+      const s = await SkoFyApi.teamAgent.save({
+        enabled: next.enabled, wishes: next.wishes.trim() || null, reply_notes: next.reply_notes.trim() || null,
+        max_km: next.max_km, min_notice_hours: next.min_notice_hours, hands_off: hands,
+      });
+      setSettings(s);
+      setD(draftOf(s));
+      if (s.enabled) setPicks(await SkoFyApi.teamAgent.picks());
+      appAlert.show('success', title, s.enabled ? 'Team Rez works this way for your team from now on.' : 'Team Rez is off.', undefined, 3000);
+    } catch (err: any) {
+      appAlert.show('error', 'Not saved', err?.message ?? 'Please try again.');
+      throw err;
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const act = async (p: TeamAgentPick, run: () => Promise<unknown>, done: string, keep = false) => {
+    setBusy(p.job_id);
+    try {
+      await run();
+      setPicks((all) => (keep ? all.map((x) => (x.job_id === p.job_id ? { ...x, status: 'OPEN', act_at: null } : x))
+        : all.filter((x) => x.job_id !== p.job_id)));
+      appAlert.show('info', done, '', undefined, 2200);
+    } catch (err: any) {
+      appAlert.show('error', 'Not done', err?.message ?? 'Please try again.');
+      load();
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  // "Use recommended": the whole set-up, hands-off included, on a sheet the
+  // owner can change line by line before saving.
+  const openRecommended = () => d && setRec({
+    ...d, enabled: true, max_km: RECOMMENDED.max_km, min_notice_hours: RECOMMENDED.min_notice_hours,
+    hands_off: settings?.hands_off_available ? recommendedHandsOff(null, true) : { ...d.hands_off, on: false },
+  });
+  const owner = !!settings?.is_owner;
+
+  return (
+    <View style={s.container}>
+      <StatusBar barStyle="dark-content" />
+      <View style={s.header}>
+        <TouchableOpacity style={s.back} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back">
+          <ChevronLeft size={24} color="#111827" />
+        </TouchableOpacity>
+        <ThemedText style={s.headerTitle}>Team Rez</ThemedText>
+        <View style={s.back} />
+      </View>
+
+      {!settings || !d ? (
+        <View style={s.center}>
+          {failed ? (
+            <>
+              <ThemedText style={s.muted}>{failed}</ThemedText>
+              <TouchableOpacity style={s.retry} onPress={load}><ThemedText style={s.retryText}>Try again</ThemedText></TouchableOpacity>
+            </>
+          ) : <ActivityIndicator size="large" color="#FFCE48" />}
+        </View>
+      ) : (
+        <ScrollView contentContainerStyle={padBottom([s.body, { paddingBottom: 32 }], bottomInset)}
+          keyboardShouldPersistTaps="handled" refreshControl={refreshControl}>
+          <View style={s.hero}>
+            <View style={s.heroRow}>
+              <View style={[s.orb, settings.enabled && s.orbOn]}>
+                <Users size={24} color={settings.enabled ? '#111827' : '#9CA3AF'} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <ThemedText style={s.kicker}>Your team&apos;s AI dispatcher</ThemedText>
+                <ThemedText style={s.heroTitle}>Team Rez</ThemedText>
+              </View>
+            </View>
+            <ThemedText style={s.heroStatus}>
+              {!settings.enabled ? (owner ? 'Off. Set it up and it watches new jobs for your team.' : 'Off. The owner can turn it on.')
+                : settings.hands_off.on ? 'On · applies for the team after 2 minutes unless you stop it.'
+                  : picks.length ? `${picks.length} job${picks.length === 1 ? '' : 's'} picked for the team` : 'On · watching new jobs for the team.'}
+            </ThemedText>
+            {!settings.enabled && owner && (
+              <TouchableOpacity style={s.cta} onPress={openRecommended} accessibilityRole="button">
+                <Wand2 size={16} color="#111827" />
+                <ThemedText style={s.ctaText}>Set up with recommended settings</ThemedText>
+              </TouchableOpacity>
+            )}
+          </View>
+
+          <View style={s.tabs} accessibilityRole="tablist">
+            {([['picks', `Picks${picks.length ? ` (${picks.length})` : ''}`], ['results', 'Results'], ['settings', 'Settings']] as [Tab, string][])
+              .map(([t, label]) => (
+                <TouchableOpacity key={t} style={[s.tab, tab === t && s.tabOn]} onPress={() => setTab(t)}
+                  accessibilityRole="tab" accessibilityState={{ selected: tab === t }}>
+                  <ThemedText style={[s.tabText, tab === t && s.tabTextOn]}>{label}</ThemedText>
+                </TouchableOpacity>
+              ))}
+          </View>
+
+          {tab === 'picks' ? (
+            picks.length === 0 ? (
+              <View style={s.empty}>
+                <Sparkles size={28} color="#D1D5DB" />
+                <ThemedText style={s.emptyTitle}>{settings.enabled ? 'Nothing waiting' : 'Team Rez is off'}</ThemedText>
+                <ThemedText style={s.muted}>
+                  When a job fits the team, it shows who could go — free then, nearest, verified for it.
+                </ThemedText>
+              </View>
+            ) : picks.map((p) => (
+              <View key={p.job_id} style={s.card}>
+                <TouchableOpacity onPress={() => router.push({ pathname: '/business-job', params: { jobId: p.job_id } } as any)}
+                  accessibilityRole="button">
+                  <ThemedText style={s.title} numberOfLines={2}>{p.title}</ThemedText>
+                  <View style={s.metaRow}>
+                    <ThemedText style={s.meta}>{p.skill_name}</ThemedText>
+                    <Clock size={12} color="#6B7280" />
+                    <ThemedText style={s.meta}>{when(p.scheduled_at)}</ThemedText>
+                    {!!p.city && <><MapPin size={12} color="#6B7280" /><ThemedText style={s.meta}>{p.city}</ThemedText></>}
+                  </View>
+                </TouchableOpacity>
+                {!!p.worker_name && (
+                  <View style={s.worker}>
+                    <Users size={14} color="#1D4ED8" />
+                    <ThemedText style={s.workerText}>Send {p.worker_name}</ThemedText>
+                  </View>
+                )}
+                <View style={s.why}>
+                  <Sparkles size={14} color="#B45309" />
+                  <ThemedText style={s.whyText}>{p.why}</ThemedText>
+                </View>
+                {p.status === 'QUEUED' && p.act_at ? (
+                  <View style={s.queued}>
+                    <Timer size={16} color="#111827" />
+                    <ThemedText style={[s.queuedText, { flex: 1 }]}>
+                      Applies in <Countdown at={p.act_at} style={s.queuedText} />
+                    </ThemedText>
+                    <TouchableOpacity style={s.stop} disabled={busy === p.job_id} accessibilityRole="button"
+                      onPress={() => act(p, () => SkoFyApi.teamAgent.stop(p.job_id), 'Stopped — it’s your call', true)}>
+                      <ThemedText style={s.stopText}>Stop</ThemedText>
+                    </TouchableOpacity>
+                  </View>
+                ) : (
+                  <View style={s.row}>
+                    <TouchableOpacity style={s.secondary} disabled={busy === p.job_id} accessibilityRole="button"
+                      onPress={() => act(p, () => SkoFyApi.teamAgent.dismiss(p.job_id), 'It won’t show this again')}>
+                      <ThemedText style={s.secondaryText}>Not for us</ThemedText>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={s.primary} disabled={busy === p.job_id || !p.worker_id} accessibilityRole="button"
+                      onPress={() => act(p, () => SkoFyApi.teamAgent.apply(p.job_id, p.worker_id, p.note), 'Applied for the team')}>
+                      {busy === p.job_id ? <ActivityIndicator color="#111827" /> : (
+                        <ThemedText style={s.primaryText}>{p.worker_name ? `Apply, sending ${p.worker_name.split(' ')[0]}` : 'Apply'}</ThemedText>
+                      )}
+                    </TouchableOpacity>
+                  </View>
+                )}
+              </View>
+            ))
+          ) : tab === 'results' ? (
+            <AgentOutcomesView agentName="Team Rez" team reloadKey={reloadKey} />
+          ) : (
+            <View style={{ gap: 14 }} pointerEvents={owner ? 'auto' : 'none'}>
+              {!owner && <ThemedText style={s.ownerOnly}>Only the owner changes these. You can see them.</ThemedText>}
+              {owner && (
+                <TouchableOpacity style={s.recommend} onPress={openRecommended} accessibilityRole="button">
+                  <View style={s.recommendIcon}><Wand2 size={18} color="#111827" /></View>
+                  <View style={{ flex: 1 }}>
+                    <ThemedText style={s.recommendTitle}>Use recommended settings</ThemedText>
+                    <ThemedText style={s.hint}>See what we suggest, then save it in one tap.</ThemedText>
+                  </View>
+                </TouchableOpacity>
+              )}
+              <Section title="Team Rez">
+                <SwitchRow title="On for the team" hint="Finds jobs for the team and who could go."
+                  value={d.enabled} onChange={(enabled) => setD({ ...d, enabled })} />
+              </Section>
+              <Section title="What the team wants, or won't do" hint="e.g. “No roofs. We like commercial work.”">
+                <TextInput style={[s.input, s.multi]} value={d.wishes} onChangeText={(wishes) => setD({ ...d, wishes })}
+                  multiline maxLength={TEXT_MAX} placeholderTextColor="#9CA3AF" placeholder="Jobs you like, and jobs you'd rather not" />
+              </Section>
+              <Section title="How far a member goes">
+                <View style={s.chips}>
+                  <Chip label="Any" on={d.max_km == null} onPress={() => setD({ ...d, max_km: null })} />
+                  {DISTANCES.map((km) => <Chip key={km} label={`${km} km`} on={d.max_km === km} onPress={() => setD({ ...d, max_km: km })} />)}
+                </View>
+              </Section>
+              <Section title="Least notice">
+                <View style={s.chips}>
+                  {NOTICE.map((h) => <Chip key={h} label={h ? `${h} h` : 'Any'} on={d.min_notice_hours === h}
+                    onPress={() => setD({ ...d, min_notice_hours: h })} />)}
+                </View>
+              </Section>
+              <Section title="Notes for replies" hint="What it may tell customers on the team's jobs, marked as the team's AI.">
+                <TextInput style={[s.input, s.multi]} value={d.reply_notes} onChangeText={(reply_notes) => setD({ ...d, reply_notes })}
+                  multiline maxLength={TEXT_MAX} placeholderTextColor="#9CA3AF" placeholder="e.g. Our vans carry ladders. We invoice through the app." />
+              </Section>
+              {settings.hands_off_available && (
+                <Section title="Hands-off" hint="Applies for the team, sends quotes and answers counters — only inside these limits.">
+                  <HandsOffForm team agentName="Team Rez" value={d.hands_off} onChange={(hands_off) => setD({ ...d, hands_off })} />
+                </Section>
+              )}
+              {owner && (
+                <TouchableOpacity style={[s.save, (!dirty || saving) && s.saveOff]} disabled={!dirty || saving}
+                  onPress={() => store(d, 'Saved').catch(() => {})} accessibilityRole="button">
+                  {saving ? <ActivityIndicator color="#111827" /> : <ThemedText style={s.saveText}>Save</ThemedText>}
+                </TouchableOpacity>
+              )}
+            </View>
+          )}
+        </ScrollView>
+      )}
+
+      {rec && (
+        <ReviewSheet visible onClose={() => setRec(null)} title="Recommended for your team"
+          intro="How most teams set up Team Rez. Change anything here, then save. Your wishes and reply notes stay as they are."
+          problem={handsOffProblem(rec.hands_off)}
+          rows={[
+            { label: 'Team Rez', value: 'On' },
+            { kind: 'choice', label: 'How far a member goes', value: rec.max_km ?? 0,
+              options: [{ label: 'Any', value: 0 }, ...DISTANCES.map((km) => ({ label: `${km} km`, value: km }))],
+              onChange: (km: number) => setRec({ ...rec, max_km: km || null }) },
+            { kind: 'choice', label: 'Least notice', value: rec.min_notice_hours,
+              options: NOTICE.map((h) => ({ label: h ? `${h} h` : 'Any', value: h })),
+              onChange: (min_notice_hours: number) => setRec({ ...rec, min_notice_hours }) },
+            ...(settings?.hands_off_available
+              ? handsOffReviewRows(rec.hands_off, (patch) => setRec({ ...rec, hands_off: { ...rec.hands_off, ...patch } }), null, true)
+              : [{ label: 'Hands-off', value: 'Not offered yet', note: 'It suggests; you apply' }]),
+          ]}
+          onSave={async () => { await store(rec, 'Recommended settings saved'); setRec(null); }} />
+      )}
+      {appAlert.element}
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#F9FAFB' },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 56, paddingHorizontal: 16, paddingBottom: 12 },
+  back: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF' },
+  headerTitle: { flex: 1, textAlign: 'center', fontSize: 18, lineHeight: 24, fontFamily: Fonts.poppinsBold, color: '#111827' },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 },
+  muted: { fontSize: 13, lineHeight: 19, fontFamily: Fonts.poppins, color: '#6B7280', textAlign: 'center' },
+  retry: { paddingVertical: 10, paddingHorizontal: 18, borderRadius: 12, backgroundColor: '#FFCE48' },
+  retryText: { fontSize: 14, lineHeight: 19, fontFamily: Fonts.poppinsSemiBold, color: '#111827' },
+  body: { paddingHorizontal: 16, gap: 14 },
+  hero: { backgroundColor: '#111827', borderRadius: 26, padding: 18, gap: 14 },
+  heroRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  orb: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: '#1F2937' },
+  orbOn: { backgroundColor: '#FFCE48' },
+  kicker: { fontSize: 11, lineHeight: 15, fontFamily: Fonts.poppinsSemiBold, color: '#FFCE48', letterSpacing: 0.8, textTransform: 'uppercase' },
+  heroTitle: { fontSize: 20, lineHeight: 27, fontFamily: Fonts.poppinsBold, color: '#FFFFFF' },
+  heroStatus: { fontSize: 14, lineHeight: 20, fontFamily: Fonts.poppinsMedium, color: '#E5E7EB' },
+  cta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 46, borderRadius: 14, backgroundColor: '#FFCE48' },
+  ctaText: { fontSize: 14.5, lineHeight: 20, fontFamily: Fonts.poppinsBold, color: '#111827' },
+  tabs: { flexDirection: 'row', padding: 4, borderRadius: 14, backgroundColor: '#EEF0F3', gap: 4 },
+  tab: { flex: 1, paddingVertical: 9, borderRadius: 10, alignItems: 'center' },
+  tabOn: { backgroundColor: '#FFFFFF' },
+  tabText: { fontSize: 13, lineHeight: 18, fontFamily: Fonts.poppinsSemiBold, color: '#6B7280' },
+  tabTextOn: { color: '#111827' },
+  empty: { alignItems: 'center', gap: 8, paddingVertical: 36, paddingHorizontal: 24 },
+  emptyTitle: { fontSize: 16, lineHeight: 22, fontFamily: Fonts.poppinsBold, color: '#111827' },
+  card: { padding: 16, borderRadius: 18, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB', gap: 10 },
+  title: { fontSize: 15.5, lineHeight: 21, fontFamily: Fonts.poppinsBold, color: '#111827' },
+  metaRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 5, marginTop: 4 },
+  meta: { fontSize: 12, lineHeight: 16, fontFamily: Fonts.poppins, color: '#6B7280' },
+  worker: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: '#EFF6FF' },
+  workerText: { fontSize: 12.5, lineHeight: 17, fontFamily: Fonts.poppinsSemiBold, color: '#1D4ED8' },
+  why: { flexDirection: 'row', gap: 6, padding: 10, borderRadius: 12, backgroundColor: '#FFFBEB' },
+  whyText: { flex: 1, fontSize: 13, lineHeight: 18, fontFamily: Fonts.poppinsMedium, color: '#78350F' },
+  queued: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 14, backgroundColor: '#FFF7D6', borderWidth: 1, borderColor: '#FDE68A' },
+  queuedText: { fontSize: 13.5, lineHeight: 19, fontFamily: Fonts.poppinsBold, color: '#111827' },
+  stop: { paddingHorizontal: 16, paddingVertical: 9, borderRadius: 12, backgroundColor: '#111827' },
+  stopText: { fontSize: 13, lineHeight: 18, fontFamily: Fonts.poppinsBold, color: '#FFFFFF' },
+  row: { flexDirection: 'row', gap: 10 },
+  secondary: { flex: 1, paddingVertical: 11, borderRadius: 12, alignItems: 'center', backgroundColor: '#F3F4F6' },
+  secondaryText: { fontSize: 13.5, lineHeight: 19, fontFamily: Fonts.poppinsSemiBold, color: '#374151' },
+  primary: { flex: 1.4, paddingVertical: 11, borderRadius: 12, alignItems: 'center', backgroundColor: '#FFCE48' },
+  primaryText: { fontSize: 13.5, lineHeight: 19, fontFamily: Fonts.poppinsBold, color: '#111827' },
+  ownerOnly: { fontSize: 12.5, lineHeight: 17, fontFamily: Fonts.poppinsMedium, color: '#6B7280', textAlign: 'center' },
+  recommend: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 18, backgroundColor: '#FFFBEB', borderWidth: 1, borderColor: '#FDE68A' },
+  recommendIcon: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFCE48' },
+  recommendTitle: { fontSize: 14, lineHeight: 19, fontFamily: Fonts.poppinsBold, color: '#111827' },
+  hint: { fontSize: 12, lineHeight: 17, fontFamily: Fonts.poppins, color: '#6B7280' },
+  input: {
+    borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10,
+    fontSize: 14, lineHeight: 20, fontFamily: Fonts.poppins, color: '#111827', backgroundColor: '#F9FAFB',
+  },
+  multi: { minHeight: 84, textAlignVertical: 'top' },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  save: { paddingVertical: 14, borderRadius: 14, alignItems: 'center', backgroundColor: '#FFCE48' },
+  saveOff: { opacity: 0.5 },
+  saveText: { fontSize: 15, lineHeight: 20, fontFamily: Fonts.poppinsBold, color: '#111827' },
+});

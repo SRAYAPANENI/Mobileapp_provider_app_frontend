@@ -18,7 +18,7 @@ import { useAvailability, useJobAlerts, useMySkills, useProviderProfile, useSetA
 import { useAppConfig } from '@/services/queries/app-config';
 import TermsUpdatedBanner from '@/components/terms-updated-banner';
 import PausedBanner from '@/components/paused-banner';
-import { AgentHomeCard } from '@/components/agent/agent-home-card';
+import { AgentHomeCard, TeamAgentHomeCard } from '@/components/agent/agent-home-card';
 import ScheduledMaintenanceBanner from '@/components/scheduled-maintenance-banner';
 import {
   Clock,
@@ -1771,6 +1771,7 @@ const filteredJobs = jobs.filter((job) => {
       >
         {/* Their own agent: jobs it picked, or an offer to turn it on (AI_PROVIDER_AGENT_DESIGN.md). */}
         {!teamMode && !offline && <AgentHomeCard reloadKey={agentKey} />}
+        {teamMode && !offline && <TeamAgentHomeCard reloadKey={agentKey} />}
         {teamMode ? (
           <TeamPanel state={myBusiness} />
         ) : offline ? (

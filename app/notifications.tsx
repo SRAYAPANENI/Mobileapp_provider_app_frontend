@@ -58,6 +58,9 @@ function getTypeStyles(type: string) {
       return { icon: Briefcase, color: '#FFCE48', bg: '#FFFDE7' };
     case 'agent_pick':
     case 'agent_picks':
+    case 'agent_acted':
+    case 'agent_quote':
+    case 'team_agent_pick':
       return { icon: Sparkles, color: '#111827', bg: '#FFF7D6' };
     case 'hired':
       return { icon: CheckCircle2, color: '#10B981', bg: '#ECFDF5' };
@@ -181,7 +184,12 @@ export default function NotificationsScreen() {
       // That job, to read and apply (it says so if it's gone since).
       case 'new_job':
       case 'agent_pick':
+      case 'agent_acted':
+      case 'agent_quote':
         openScreen('/job-details', item.job_id, { id: item.job_id });
+        break;
+      case 'team_agent_pick':
+        router.push('/team-agent' as any);
         break;
       case 'agent_picks':
         router.push({ pathname: '/agent', params: { tab: 'picks' } } as any);

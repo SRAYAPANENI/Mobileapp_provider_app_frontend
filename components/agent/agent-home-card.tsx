@@ -57,6 +57,48 @@ export function AgentHomeCard({ reloadKey }: { reloadKey?: number }) {
   );
 }
 
+// Team Rez on the team's home (owner and dispatchers): jobs it picked for the
+// team, or an offer to set it up. Hidden when business agents are off.
+export function TeamAgentHomeCard({ reloadKey }: { reloadKey?: number }) {
+  const [state, setState] = useState<{ enabled: boolean; picks: number; queued: number; owner: boolean } | null>(null);
+  const load = useCallback(async () => {
+    try {
+      const settings = await SkoFyApi.teamAgent.settings();
+      const picks = settings.enabled ? await SkoFyApi.teamAgent.picks() : [];
+      setState({ enabled: settings.enabled, picks: picks.length, queued: picks.filter((p) => p.status === 'QUEUED').length,
+        owner: settings.is_owner });
+    } catch {
+      setState(null);
+    }
+  }, []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useFocusEffect(useCallback(() => { load(); }, [load, reloadKey]));
+  if (!state || (!state.enabled && !state.owner)) return null;
+  const { enabled, picks, queued } = state;
+  const line = !enabled ? 'Let Team Rez find jobs for your team and pick who goes'
+    : queued ? `Applying for ${queued} job${queued === 1 ? '' : 's'} soon — tap to check`
+      : picks ? `${picks} job${picks === 1 ? '' : 's'} picked for the team` : 'On · watching new jobs for the team';
+  return (
+    <TouchableOpacity style={s.card} activeOpacity={0.85} accessibilityRole="button"
+      accessibilityLabel={`Team Rez: ${line}`} onPress={() => router.push('/team-agent' as any)}>
+      <View style={[s.orb, enabled && s.orbOn]}>
+        <Sparkles size={18} color={enabled ? '#111827' : '#FFCE48'} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <ThemedText style={s.name}>Team Rez</ThemedText>
+        <ThemedText style={s.line} numberOfLines={2}>{line}</ThemedText>
+      </View>
+      {picks > 0 ? (
+        <View style={s.badge}><ThemedText style={s.badgeText}>{picks}</ThemedText></View>
+      ) : !enabled ? (
+        <View style={s.turnOn}><ThemedText style={s.turnOnText}>Set up</ThemedText></View>
+      ) : (
+        <ChevronRight size={18} color="#9CA3AF" />
+      )}
+    </TouchableOpacity>
+  );
+}
+
 const s = StyleSheet.create({
   card: {
     flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 16, marginTop: 12,

@@ -1057,7 +1057,12 @@ export default function ChatScreen() {
           isProvider ? styles.providerMessageWrapper : styles.userMessageWrapper
         ]}
       >
-        {!isProvider && item.sender_label && <ThemedText style={styles.senderLabel}>{item.sender_label}</ThemedText>}
+        {/* The customer's agent, or theirs (hands-off) answering for them — always marked AI. */}
+        {!!item.sender_label && (
+          <ThemedText style={[styles.senderLabel, isProvider && { alignSelf: 'flex-end' }]}>
+            {isProvider ? `Sent for you by ${item.sender_label}` : item.sender_label}
+          </ThemedText>
+        )}
         <View style={[
           styles.messageBubble,
           isProvider ? styles.providerBubble : styles.userBubble

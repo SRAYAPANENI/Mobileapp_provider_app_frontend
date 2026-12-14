@@ -1658,6 +1658,28 @@ export function registerBackgroundHandler() {
       return;
     }
     // The provider's agent found a job, or has a view on a direct request: that job.
+    // Hands-off: it applied, or drafted / sent / handled a quote — that job.
+    if (remoteMessage.data?.type === 'agent_acted' || remoteMessage.data?.type === 'agent_quote') {
+      await showJobUpdateNotification(
+        remoteMessage.data.job_id as string,
+        (remoteMessage.data.title as string) || 'Rez did something for you',
+        (remoteMessage.data.body as string) || 'Tap to see it.',
+        '/job-details',
+        { id: remoteMessage.data.job_id as string },
+      );
+      return;
+    }
+    // Team Rez: a job for the team, or what it did — the team's agent screen.
+    if (remoteMessage.data?.type === 'team_agent_pick') {
+      await showJobUpdateNotification(
+        `team-agent-${remoteMessage.data.job_id as string}`,
+        (remoteMessage.data.title as string) || 'Team Rez found a job',
+        (remoteMessage.data.body as string) || 'Tap to see it.',
+        '/team-agent',
+        {},
+      );
+      return;
+    }
     if (remoteMessage.data?.type === 'new_job' || remoteMessage.data?.type === 'agent_pick') {
       await showJobUpdateNotification(
         remoteMessage.data.job_id as string,
@@ -1863,6 +1885,28 @@ export function initCallManager() {
       return;
     }
     // The provider's agent found a job, or has a view on a direct request: that job.
+    // Hands-off: it applied, or drafted / sent / handled a quote — that job.
+    if (remoteMessage.data?.type === 'agent_acted' || remoteMessage.data?.type === 'agent_quote') {
+      await showJobUpdateNotification(
+        remoteMessage.data.job_id as string,
+        (remoteMessage.data.title as string) || 'Rez did something for you',
+        (remoteMessage.data.body as string) || 'Tap to see it.',
+        '/job-details',
+        { id: remoteMessage.data.job_id as string },
+      );
+      return;
+    }
+    // Team Rez: a job for the team, or what it did — the team's agent screen.
+    if (remoteMessage.data?.type === 'team_agent_pick') {
+      await showJobUpdateNotification(
+        `team-agent-${remoteMessage.data.job_id as string}`,
+        (remoteMessage.data.title as string) || 'Team Rez found a job',
+        (remoteMessage.data.body as string) || 'Tap to see it.',
+        '/team-agent',
+        {},
+      );
+      return;
+    }
     if (remoteMessage.data?.type === 'new_job' || remoteMessage.data?.type === 'agent_pick') {
       await showJobUpdateNotification(
         remoteMessage.data.job_id as string,

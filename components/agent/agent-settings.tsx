@@ -1,9 +1,13 @@
+import { HandsOffSettings, handsOffProblem, handsOffReviewRows, recommendedHandsOff } from '@/components/agent/hands-off-settings';
+import { Chip, Section, SwitchRow } from '@/components/agent/settings-parts';
+import { ReviewSheet } from '@/components/agent/review-sheet';
 import { TextInput } from '@/components/scaled-text';
 import { ThemedText } from '@/components/themed-text';
 import { Fonts } from '@/constants/theme';
-import { ProviderAgentSettings, SkoFyApi } from '@/services/api';
+import { AgentHandsOff, ProviderAgentSettings, ProviderHandsOff, SkoFyApi } from '@/services/api';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Switch, TouchableOpacity, View } from 'react-native';
+import { Wand2 } from 'lucide-react-native';
+import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from 'react-native';
 
 const DISTANCES = [5, 10, 25, 50];
 const NOTICE = [0, 1, 2, 4, 12, 24];
@@ -15,6 +19,13 @@ const QUIET: { label: string; from: number | null; to: number | null }[] = [
   { label: '10pm–7am', from: 22 * 60, to: 7 * 60 },
   { label: '11pm–8am', from: 23 * 60, to: 8 * 60 },
 ];
+// "Use recommended": how most providers start. Their name, words and notes are kept.
+const RECOMMENDED = { min_notice_hours: 2 };
+type Rec = {
+  picks_on: boolean; drafts_on: boolean; quiet: number; max_km: number | null; min_notice_hours: number;
+  hands: AgentHandsOff | null; from: string | null;
+};
+
 const deviceZone = () => {
   try { return Intl.DateTimeFormat().resolvedOptions().timeZone || null; } catch { return null; }
 };
@@ -46,6 +57,8 @@ export function AgentSettings({ settings, onSaved, onMessage }: Props) {
   const [d, setD] = useState<Draft>(() => draftOf(settings));
   const [saving, setSaving] = useState(false);
   const [switching, setSwitching] = useState(false);
+  const [rec, setRec] = useState<Rec | null>(null);
+  const [handsKey, setHandsKey] = useState(0);
   // New settings from the server: the form follows them — unless it has
   // unsaved edits (a switch saved on its own mustn't wipe them).
   const saved = useRef(draftOf(settings));
@@ -86,6 +99,43 @@ export function AgentSettings({ settings, onSaved, onMessage }: Props) {
     }
   };
 
+  // "Use recommended": the whole set-up — Rez on, what it does, and hands-off
+  // within limits from their own or local prices — on one review sheet they
+  // can change line by line. Saved only when they tap Save there.
+  const openRecommended = async () => {
+    let hands: ProviderHandsOff | null = null;
+    try { hands = await SkoFyApi.agent.handsOff(); } catch { /* without hands-off */ }
+    setRec({
+      picks_on: true, drafts_on: true, quiet: 1, max_km: null, min_notice_hours: RECOMMENDED.min_notice_hours,
+      hands: hands?.available ? recommendedHandsOff(hands.suggested) : null,
+      from: hands?.suggested?.from ?? null,
+    });
+  };
+  const setRecHands = (patch: Partial<AgentHandsOff>) => setRec((r) => (r && r.hands ? { ...r, hands: { ...r.hands, ...patch } } : r));
+  const saveRecommended = async () => {
+    if (!rec) return;
+    try {
+      const q = QUIET[rec.quiet];
+      await SkoFyApi.agent.controls({ picks_on: rec.picks_on, drafts_on: rec.drafts_on, quiet_from: q.from,
+        quiet_to: q.to, timezone: deviceZone() });
+      const next = await SkoFyApi.agent.save({
+        enabled: true, name: d.name.trim() || null, wishes: d.wishes.trim() || null,
+        reply_notes: d.reply_notes.trim() || null, max_km: rec.max_km, min_notice_hours: rec.min_notice_hours,
+        skill_ids: d.skill_ids,
+      });
+      if (rec.hands) await SkoFyApi.agent.saveHandsOff(rec.hands);
+      setD(draftOf(next));
+      saved.current = draftOf(next);
+      onSaved(next);
+      setHandsKey((k) => k + 1);
+      setRec(null);
+      onMessage('success', 'Recommended settings saved', 'Change any of them below whenever you like.');
+    } catch (err: any) {
+      onMessage('error', 'Not saved', err?.message ?? 'Please try again.');
+      throw err;
+    }
+  };
+
   const usual = settings.preferred_radius_km;
   const toggleSkill = (id: string) => set({
     skill_ids: d.skill_ids.includes(id) ? d.skill_ids.filter((x) => x !== id) : [...d.skill_ids, id],
@@ -95,6 +145,33 @@ export function AgentSettings({ settings, onSaved, onMessage }: Props) {
   const quietPreset = QUIET.find((q) => q.from === quietFrom && q.to === quietTo);
   return (
     <View style={{ gap: 14 }}>
+      <TouchableOpacity style={s.recommend} onPress={openRecommended} accessibilityRole="button">
+        <View style={s.recommendIcon}><Wand2 size={18} color="#111827" /></View>
+        <View style={{ flex: 1 }}>
+          <ThemedText style={s.recommendTitle}>Use recommended settings</ThemedText>
+          <ThemedText style={s.hint}>Everything set up for you, hands-off included. Review it, change anything, save.</ThemedText>
+        </View>
+      </TouchableOpacity>
+      {rec && (
+        <ReviewSheet visible onClose={() => setRec(null)} onSave={saveRecommended}
+          title="Recommended set-up"
+          intro={`How most providers set up ${settings.name}. Change anything here, then save. Its name, your wishes and reply notes stay as they are.`}
+          problem={rec.hands ? handsOffProblem(rec.hands) : null}
+          rows={[
+            { label: `${settings.name}`, value: 'On' },
+            { kind: 'switch', label: 'Find jobs for you', value: rec.picks_on, onChange: (picks_on) => setRec({ ...rec, picks_on }) },
+            { kind: 'switch', label: 'Draft chat replies', value: rec.drafts_on, onChange: (drafts_on) => setRec({ ...rec, drafts_on }) },
+            { kind: 'choice', label: 'Quiet hours', note: 'No notifications then; one summary after', value: rec.quiet,
+              options: QUIET.map((q, i) => ({ label: q.label, value: i })), onChange: (quiet: number) => setRec({ ...rec, quiet }) },
+            { kind: 'choice', label: 'How far', value: rec.max_km ?? 0,
+              options: [{ label: usual ? `My usual (${usual} km)` : 'My usual', value: 0 }, ...DISTANCES.map((km) => ({ label: `${km} km`, value: km }))],
+              onChange: (km: number) => setRec({ ...rec, max_km: km || null }) },
+            { kind: 'choice', label: 'Least notice', note: 'Time to get there and get ready', value: rec.min_notice_hours,
+              options: NOTICE.map((h) => ({ label: h ? `${h} h` : 'Any', value: h })),
+              onChange: (min_notice_hours: number) => setRec({ ...rec, min_notice_hours }) },
+            ...(rec.hands ? handsOffReviewRows(rec.hands, setRecHands, rec.from) : []),
+          ]} />
+      )}
       <Section title="What it does" hint="Your day is always there. Turn off either of these and keep the other.">
         <SwitchRow title="Find jobs for you" hint="Looks at new jobs and tells you when one fits."
           value={settings.picks_on ?? true} disabled={switching} onChange={(picks_on) => control({ picks_on })} />
@@ -163,45 +240,19 @@ export function AgentSettings({ settings, onSaved, onMessage }: Props) {
         accessibilityRole="button">
         {saving ? <ActivityIndicator color="#111827" /> : <ThemedText style={s.saveText}>Save</ThemedText>}
       </TouchableOpacity>
-    </View>
-  );
-}
 
-function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
-  return (
-    <View style={s.section}>
-      <ThemedText style={s.sectionTitle}>{title}</ThemedText>
-      {!!hint && <ThemedText style={s.hint}>{hint}</ThemedText>}
-      {children}
+      <HandsOffSettings agentName={settings.name} onMessage={onMessage} reloadKey={handsKey} />
     </View>
-  );
-}
-
-function SwitchRow({ title, hint, value, disabled, onChange }: {
-  title: string; hint: string; value: boolean; disabled?: boolean; onChange: (v: boolean) => void;
-}) {
-  return (
-    <View style={s.switchRow}>
-      <View style={{ flex: 1 }}>
-        <ThemedText style={s.switchTitle}>{title}</ThemedText>
-        <ThemedText style={s.hint}>{hint}</ThemedText>
-      </View>
-      <Switch value={value} onValueChange={onChange} disabled={disabled} trackColor={{ false: '#D1D5DB', true: '#FFCE48' }}
-        thumbColor="#fff" accessibilityLabel={title} />
-    </View>
-  );
-}
-
-function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
-  return (
-    <TouchableOpacity style={[s.chip, on && s.chipOn]} onPress={onPress} accessibilityRole="button"
-      accessibilityState={{ selected: on }}>
-      <ThemedText style={[s.chipText, on && s.chipTextOn]}>{label}</ThemedText>
-    </TouchableOpacity>
   );
 }
 
 const s = StyleSheet.create({
+  recommend: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 18,
+    backgroundColor: '#FFFBEB', borderWidth: 1, borderColor: '#FDE68A',
+  },
+  recommendIcon: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFCE48' },
+  recommendTitle: { fontSize: 14, lineHeight: 19, fontFamily: Fonts.poppinsBold, color: '#111827' },
   section: { padding: 16, borderRadius: 18, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB', gap: 8 },
   sectionTitle: { fontSize: 14.5, lineHeight: 20, fontFamily: Fonts.poppinsBold, color: '#111827' },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },

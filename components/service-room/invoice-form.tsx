@@ -1,10 +1,13 @@
-import React, { useState } from 'react';
-import { TextInput, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
+import { Sparkles, Timer } from 'lucide-react-native';
+import { Countdown } from '@/components/agent/countdown';
+import { Fonts } from '@/constants/theme';
 import { showDialog } from '@/components/alert-host';
 import { KeepPreview } from '@/components/keep-preview';
 import { LabourHelper } from '@/components/labour-helper';
 import { ThemedText } from '@/components/themed-text';
-import { SkoFyApi } from '@/services/api';
+import { AgentQuoteDraft, SkoFyApi } from '@/services/api';
 import { roomStyles as s } from './styles';
 
 // The provider's invoice to the customer: the parts or items, the amount, what
@@ -42,7 +45,37 @@ export function InvoiceForm({ jobId, kind, buyingForCustomer = false, onSent }: 
   const [notes, setNotes] = useState('');
   const [depositPercent, setDepositPercent] = useState(0);
   const [sending, setSending] = useState(false);
+  const [rez, setRez] = useState<AgentQuoteDraft | null>(null);
+  const [stopping, setStopping] = useState(false);
   const words = WORDS[kind];
+
+  // After the inspection Rez may have priced it (docs/AI_PROVIDER_AGENT_DESIGN.md §8):
+  // the form starts from its quote — theirs to change. Sending their own
+  // marks Rez's as used, so it's never sent twice.
+  useEffect(() => {
+    if (kind !== 'inspected') return;
+    let live = true;
+    SkoFyApi.agent.quoteFor(jobId).then((q) => {
+      if (!live || !q) return;
+      setRez(q);
+      setAmount((a) => a || String(q.amount));
+      setNotes((n) => n || q.notes || '');
+      setLines((l) => (l.length ? l : q.materials.map((m) => ({ name: m.name, quantity: String(m.quantity), unit_cost: String(m.unit_cost) }))));
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [jobId, kind]);
+
+  const stopRez = async () => {
+    setStopping(true);
+    try {
+      await SkoFyApi.agent.stopQuote(jobId);
+      setRez((q) => (q ? { ...q, status: 'STOPPED', send_at: null } : q));
+    } catch (err: any) {
+      showDialog('Too late to stop', err?.message ?? 'Please check the job.', undefined, { type: 'error' });
+    } finally {
+      setStopping(false);
+    }
+  };
   const withLines = !(kind === 'pickup' && buyingForCustomer);
   // What the listed parts cost — a small quote can have them paid when work starts.
   const partsTotal = lines.reduce((sum, m) => sum + (parseFloat(m.quantity) || 0) * (parseFloat(m.unit_cost) || 0), 0);
@@ -72,6 +105,31 @@ export function InvoiceForm({ jobId, kind, buyingForCustomer = false, onSent }: 
 
   return (
     <View>
+      {rez && (
+        <View style={r.box}>
+          <View style={r.head}>
+            <Sparkles size={15} color="#B45309" />
+            <ThemedText style={r.title}>Rez priced it at ${rez.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}</ThemedText>
+          </View>
+          <ThemedText style={r.why}>{rez.why}</ThemedText>
+          {rez.range_low != null && rez.range_high != null && (
+            <ThemedText style={r.small}>Jobs like this nearby: ${Math.round(rez.range_low)} – ${Math.round(rez.range_high)}</ThemedText>
+          )}
+          {rez.status === 'QUEUED' && rez.send_at ? (
+            <View style={r.queued}>
+              <Timer size={15} color="#111827" />
+              <ThemedText style={[r.queuedText, { flex: 1 }]}>Sends in <Countdown at={rez.send_at} style={r.queuedText} /></ThemedText>
+              <TouchableOpacity style={r.stop} onPress={stopRez} disabled={stopping} accessibilityRole="button">
+                <ThemedText style={r.stopText}>{stopping ? '…' : 'Stop'}</ThemedText>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <ThemedText style={r.small}>
+              {rez.asked_why ? `${rez.asked_why} ` : ''}It&apos;s filled in below — change anything, then send.
+            </ThemedText>
+          )}
+        </View>
+      )}
       {withLines && lines.map((m, idx) => (
         <View key={idx} style={s.row}>
           <TextInput
@@ -134,3 +192,15 @@ export function InvoiceForm({ jobId, kind, buyingForCustomer = false, onSent }: 
     </View>
   );
 }
+
+const r = StyleSheet.create({
+  box: { padding: 12, borderRadius: 14, backgroundColor: '#FFFBEB', borderWidth: 1, borderColor: '#FDE68A', gap: 6, marginBottom: 10 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  title: { flex: 1, fontSize: 14, lineHeight: 19, fontFamily: Fonts.poppinsBold, color: '#111827' },
+  why: { fontSize: 12.5, lineHeight: 18, fontFamily: Fonts.poppinsMedium, color: '#78350F' },
+  small: { fontSize: 11.5, lineHeight: 16, fontFamily: Fonts.poppins, color: '#6B7280' },
+  queued: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 8, borderRadius: 10, backgroundColor: '#FFF7D6' },
+  queuedText: { fontSize: 13, lineHeight: 18, fontFamily: Fonts.poppinsBold, color: '#111827' },
+  stop: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 10, backgroundColor: '#111827' },
+  stopText: { fontSize: 12.5, lineHeight: 17, fontFamily: Fonts.poppinsBold, color: '#FFFFFF' },
+});
