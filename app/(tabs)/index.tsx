@@ -18,7 +18,7 @@ import { useAvailability, useJobAlerts, useMySkills, useProviderProfile, useSetA
 import { useAppConfig } from '@/services/queries/app-config';
 import TermsUpdatedBanner from '@/components/terms-updated-banner';
 import PausedBanner from '@/components/paused-banner';
-import { AgentHomeCard, TeamAgentHomeCard } from '@/components/agent/agent-home-card';
+import { AgentHomeCard } from '@/components/agent/agent-home-card';
 import ScheduledMaintenanceBanner from '@/components/scheduled-maintenance-banner';
 import {
   Clock,
@@ -1769,11 +1769,11 @@ const filteredJobs = jobs.filter((job) => {
           />
         }
       >
-        {/* Their own agent: jobs it picked, or an offer to turn it on (AI_PROVIDER_AGENT_DESIGN.md). */}
-        {!teamMode && !offline && <AgentHomeCard reloadKey={agentKey} />}
-        {teamMode && !offline && <TeamAgentHomeCard reloadKey={agentKey} />}
+        {/* Their own agent: jobs it picked, or an offer to turn it on (AI_PROVIDER_AGENT_DESIGN.md).
+            Team Rez sits inside the team's Overview, under its tabs. */}
+        {!teamMode && !offline && <AgentHomeCard reloadKey={agentKey} style={{ marginBottom: 16 }} />}
         {teamMode ? (
-          <TeamPanel state={myBusiness} />
+          <TeamPanel state={myBusiness} agentKey={offline ? undefined : agentKey} showAgent={!offline} />
         ) : offline ? (
           // Opened offline with nothing cached: the shared full page (the
           // banner hides). The feed's queries reload by themselves when the

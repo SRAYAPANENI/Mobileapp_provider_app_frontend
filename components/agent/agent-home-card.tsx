@@ -4,14 +4,14 @@ import { SkoFyApi } from '@/services/api';
 import { router, useFocusEffect } from 'expo-router';
 import { ChevronRight, Sparkles } from 'lucide-react-native';
 import React, { useCallback, useState } from 'react';
-import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import { StyleProp, StyleSheet, TouchableOpacity, View, ViewStyle } from 'react-native';
 
 type State = { name: string; enabled: boolean; available: boolean; picks: number; paused: boolean; picksOn: boolean };
 
 // The way to the provider's agent from home (docs/AI_PROVIDER_AGENT_DESIGN.md
 // §4): how many jobs it picked, or an offer to turn it on. Hidden if it
 // can't load — home never waits on it.
-export function AgentHomeCard({ reloadKey }: { reloadKey?: number }) {
+export function AgentHomeCard({ reloadKey, style }: { reloadKey?: number; style?: StyleProp<ViewStyle> }) {
   const [state, setState] = useState<State | null>(null);
 
   const load = useCallback(async () => {
@@ -36,7 +36,7 @@ export function AgentHomeCard({ reloadKey }: { reloadKey?: number }) {
         : picksOn ? 'On · watching new jobs for you' : 'On · drafting your replies';
 
   return (
-    <TouchableOpacity style={s.card} activeOpacity={0.85} accessibilityRole="button"
+    <TouchableOpacity style={[s.card, style]} activeOpacity={0.85} accessibilityRole="button"
       accessibilityLabel={`${name}: ${line}`}
       onPress={() => router.push({ pathname: '/agent', params: picks ? { tab: 'picks' } : {} } as any)}>
       <View style={[s.orb, enabled && s.orbOn]}>
@@ -100,9 +100,11 @@ export function TeamAgentHomeCard({ reloadKey }: { reloadKey?: number }) {
 }
 
 const s = StyleSheet.create({
+  // Full width of the list it sits in (the list has the side padding), so it
+  // lines up with the cards and sections under it.
   card: {
-    flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 16, marginTop: 12,
-    padding: 14, borderRadius: 18, backgroundColor: '#111827',
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    paddingVertical: 14, paddingHorizontal: 16, borderRadius: 16, backgroundColor: '#111827',
   },
   orb: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: '#1F2937' },
   orbOn: { backgroundColor: '#FFCE48' },
