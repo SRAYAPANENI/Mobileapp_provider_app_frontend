@@ -1,6 +1,7 @@
 import { useAppAlert } from '@/components/app-alert';
 import { AgentOutcomesView } from '@/components/agent/agent-outcomes';
 import { Countdown } from '@/components/agent/countdown';
+import { TeamRezAndMembers } from '@/components/agent/rez-and-team';
 import { HANDS_OFF_DEFAULT, HandsOffForm, handsOffProblem, handsOffReviewRows, recommendedHandsOff } from '@/components/agent/hands-off-settings';
 import { ReviewSheet } from '@/components/agent/review-sheet';
 import { Chip, Section, SwitchRow } from '@/components/agent/settings-parts';
@@ -176,6 +177,9 @@ export default function TeamAgentScreen() {
               </TouchableOpacity>
             )}
           </View>
+
+          {/* How it shares members' time with their own Rez. */}
+          <TeamRezAndMembers />
 
           <View style={s.tabs} accessibilityRole="tablist">
             {([['picks', `Picks${picks.length ? ` (${picks.length})` : ''}`], ['results', 'Results'], ['settings', 'Settings']] as [Tab, string][])

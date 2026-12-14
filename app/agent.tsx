@@ -3,10 +3,12 @@ import { AgentDay } from '@/components/agent/agent-day';
 import { AgentOutcomesView } from '@/components/agent/agent-outcomes';
 import { AgentPicks } from '@/components/agent/agent-picks';
 import { AgentSettings } from '@/components/agent/agent-settings';
+import { YourRezAndTeam } from '@/components/agent/rez-and-team';
 import { ApplyNoteSheet } from '@/components/agent/apply-note-sheet';
 import { ThemedText } from '@/components/themed-text';
 import { Fonts } from '@/constants/theme';
 import { padBottom, useBottomInset } from '@/hooks/use-bottom-inset';
+import { useMyBusiness } from '@/hooks/use-my-business';
 import { usePullRefresh } from '@/hooks/use-pull-refresh';
 import { ProviderAgentPick, ProviderAgentSettings, SkoFyApi } from '@/services/api';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -24,6 +26,7 @@ export default function AgentScreen() {
   const appAlert = useAppAlert();
   const params = useLocalSearchParams<{ tab?: Tab }>();
   const [tab, setTab] = useState<Tab>(params.tab ?? 'picks');
+  const myBusiness = useMyBusiness();
   const [settings, setSettings] = useState<ProviderAgentSettings | null>(null);
   const [picks, setPicks] = useState<ProviderAgentPick[]>([]);
   const [failed, setFailed] = useState(false);
@@ -108,6 +111,9 @@ export default function AgentScreen() {
     }
   };
 
+  const member = myBusiness.data;
+  const memberOf = member?.enabled && member.business && member.role !== 'OWNER' && member.hours?.agreed_label
+    ? { business: member.business.name, hours: member.hours.agreed_label } : null;
   const paused = !!settings?.paused_until;
   const status = !settings ? '' : !settings.available ? `${name} is paused by Dodorez for now.`
     : !settings.enabled ? 'Off. Turn it on and it watches new jobs for you while you work.'
@@ -180,6 +186,9 @@ export default function AgentScreen() {
               <Trust icon={<TrendingUp size={14} color="#FFCE48" />} text="Shows why you win or lose" />
             </View>
           </View>
+
+          {/* Works for an employer too: which jobs are Rez's, which go through them. */}
+          {memberOf && <YourRezAndTeam agentName={name} business={memberOf.business} hours={memberOf.hours} />}
 
           <View style={s.tabs} accessibilityRole="tablist">
             {([['picks', `Picks${picks.length ? ` (${picks.length})` : ''}`], ['day', 'Day'], ['results', 'Results'], ['settings', 'Settings']] as [Tab, string][])
