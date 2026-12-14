@@ -28,6 +28,8 @@ export default function AgentScreen() {
   const appAlert = useAppAlert();
   const params = useLocalSearchParams<{ tab?: Tab }>();
   const [tab, setTab] = useState<Tab>(params.tab ?? 'picks');
+  // Opened again from a notification while already here: its tab.
+  useEffect(() => { if (params.tab) setTab(params.tab); }, [params.tab]);
   const myBusiness = useMyBusiness();
   const [settings, setSettings] = useState<ProviderAgentSettings | null>(null);
   const [picks, setPicks] = useState<ProviderAgentPick[]>([]);

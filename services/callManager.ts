@@ -1693,6 +1693,18 @@ export function registerBackgroundHandler() {
       );
       return;
     }
+    // Hands-off: Rez acts in 2 minutes unless stopped — its picks, where the
+    // countdown and Stop come first.
+    if (remoteMessage.data?.type === 'agent_pick' && remoteMessage.data?.queued) {
+      await showJobUpdateNotification(
+        remoteMessage.data.job_id as string,
+        (remoteMessage.data.title as string) || 'Rez will apply for you',
+        (remoteMessage.data.body as string) || 'In 2 minutes, unless you stop it.',
+        '/agent',
+        { tab: 'picks' },
+      );
+      return;
+    }
     if (remoteMessage.data?.type === 'new_job' || remoteMessage.data?.type === 'agent_pick') {
       await showJobUpdateNotification(
         remoteMessage.data.job_id as string,
@@ -1918,6 +1930,18 @@ export function initCallManager() {
         (remoteMessage.data.body as string) || 'Tap to see it.',
         '/team-agent',
         {},
+      );
+      return;
+    }
+    // Hands-off: Rez acts in 2 minutes unless stopped — its picks, where the
+    // countdown and Stop come first.
+    if (remoteMessage.data?.type === 'agent_pick' && remoteMessage.data?.queued) {
+      await showJobUpdateNotification(
+        remoteMessage.data.job_id as string,
+        (remoteMessage.data.title as string) || 'Rez will apply for you',
+        (remoteMessage.data.body as string) || 'In 2 minutes, unless you stop it.',
+        '/agent',
+        { tab: 'picks' },
       );
       return;
     }
