@@ -87,7 +87,8 @@ function HowItWorks({ agentName, team, on }: { agentName: string; team?: boolean
   const who = team ? 'the team' : 'you';
   const steps = [
     `${agentName} finds something that fits ${team ? 'the team' : 'your'} settings — a job, a request, a quote, a reply.`,
-    `It tells ${who} first: “${agentName} ${team ? 'applies' : 'applies for you'} in 2 min unless you stop it.”`,
+    // Its push, word for word (provider_agent_service._title/_body, business_agent_service._tell).
+    `It tells ${who} first: “${team ? `${agentName} will apply, naming (a member)` : `${agentName} will apply for you`} — in 2 min unless you stop it.”`,
     `Tap Stop, or change it yourself, and it doesn't happen. Otherwise it goes ahead, just as if you had tapped.`,
   ];
   return (

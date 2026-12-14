@@ -59,7 +59,7 @@ export function YourRezAndTeam({ agentName, business, hours }: { agentName: stri
         {
           icon: <Inbox size={15} color="#92400E" />,
           title: 'Requests sent to you by name',
-          text: `Always yours to answer. ${business}'s Team Rez never touches them.`,
+          text: `Always yours to answer — they only come for times outside your hours. ${business}'s Team Rez never touches them.`,
         },
         {
           icon: <Handshake size={15} color="#92400E" />,
@@ -91,7 +91,7 @@ export function TeamRezAndMembers() {
         {
           icon: <Inbox size={15} color="#92400E" />,
           title: 'Requests sent to a member by name',
-          text: 'Always theirs to answer. Team Rez never acts on them.',
+          text: 'Always theirs to answer — customers can only send them for times outside their hours with you. Team Rez never acts on them.',
         },
       ]}
     />
