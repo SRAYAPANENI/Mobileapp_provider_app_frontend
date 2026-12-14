@@ -665,6 +665,9 @@ async function showChatMessageNotification(jobId: string, title: string, body: s
 const DASHBOARD_JOB_UPDATES = new Set([
   // Dodorez lifted your pause from new jobs: they show on the dashboard again.
   'pause_lifted',
+  // Not chosen, or the job closed unfilled: Applied reads "Not selected"
+  // (skofy-backend app/domain/application_notices.py).
+  'application_closed',
 ]);
 
 /** A step on one of your jobs: its Service Room, where that step is done —

@@ -67,6 +67,9 @@ function getTypeStyles(type: string) {
       return { icon: CheckCircle2, color: '#10B981', bg: '#ECFDF5' };
     case 'job_cancelled':
       return { icon: XCircle, color: '#EF4444', bg: '#FEF2F2' };
+    // Not chosen this time: news, not an error.
+    case 'application_closed':
+      return { icon: Briefcase, color: '#6B7280', bg: '#F3F4F6' };
     case 'chat_message':
       return { icon: MessageSquare, color: '#8B5CF6', bg: '#F5F3FF' };
     case 'incoming_call':
