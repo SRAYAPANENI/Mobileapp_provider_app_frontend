@@ -4,9 +4,10 @@ import { TextInput } from '@/components/scaled-text';
 import { ThemedText } from '@/components/themed-text';
 import { Fonts } from '@/constants/theme';
 import { AgentHandsOff, ProviderHandsOff, SkoFyApi } from '@/services/api';
+import { useSaveDock } from '@/components/agent/save-dock';
 import { ShieldCheck } from 'lucide-react-native';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, TouchableOpacity, View } from 'react-native';
 
 const DAILY = [3, 5, 10, 20];
 const FLOORS = [80, 85, 90, 95, 100];
@@ -190,21 +191,28 @@ export function HandsOffSettings({ agentName, onMessage, reloadKey }: {
   }, []);
   useEffect(() => { load(); }, [load, reloadKey]);
   const dirty = useMemo(() => !!data && JSON.stringify(h) !== JSON.stringify(pick(data)), [h, data]);
-  if (!data || !data.available) return null;
 
-  const store = async (next: AgentHandsOff, done: string) => {
+  const store = async (next: AgentHandsOff, done: string): Promise<boolean> => {
     setSaving(true);
     try {
       const d = await SkoFyApi.agent.saveHandsOff(next);
       setData(d);
       setH(pick(d));
       onMessage('success', done, next.on ? `${agentName} acts within these limits from now on.` : `${agentName} only suggests again.`);
+      return true;
     } catch (err: any) {
       onMessage('error', 'Not saved', err?.message ?? 'Please try again.');
+      return false;
     } finally {
       setSaving(false);
     }
   };
+  // Saved from the screen's Save bar, after Rez's other settings.
+  useSaveDock('rez-hands-off', {
+    dirty: dirty && !!data?.available, saving, save: () => store(h, 'Hands-off saved'),
+    undo: () => { if (data) setH(pick(data)); }, order: 2,
+  });
+  if (!data || !data.available) return null;
 
   return (
     <Section title="Hands-off" hint={`${agentName} can act for you while you work — always inside the limits you set here.`}>
@@ -213,10 +221,6 @@ export function HandsOffSettings({ agentName, onMessage, reloadKey }: {
         <ThemedText style={s.badgeText}>It never rates, never pays and never shares your contact details.</ThemedText>
       </View>
       <HandsOffForm value={h} onChange={setH} agentName={agentName} suggested={data.suggested} />
-      <TouchableOpacity style={[s.save, (!dirty || saving) && s.saveOff]} disabled={!dirty || saving}
-        onPress={() => store(h, 'Saved')} accessibilityRole="button">
-        {saving ? <ActivityIndicator color="#111827" /> : <ThemedText style={s.saveText}>Save hands-off</ThemedText>}
-      </TouchableOpacity>
     </Section>
   );
 }

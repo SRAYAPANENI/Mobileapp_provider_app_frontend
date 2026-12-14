@@ -2,6 +2,7 @@ import { useAppAlert } from '@/components/app-alert';
 import { AgentOutcomesView } from '@/components/agent/agent-outcomes';
 import { Countdown } from '@/components/agent/countdown';
 import { TeamRezAndMembers } from '@/components/agent/rez-and-team';
+import { SAVE_DOCK_CLEARANCE, SaveBar } from '@/components/agent/save-dock';
 import { HANDS_OFF_DEFAULT, HandsOffForm, handsOffProblem, handsOffReviewRows, recommendedHandsOff } from '@/components/agent/hands-off-settings';
 import { ReviewSheet } from '@/components/agent/review-sheet';
 import { Chip, Section, SwitchRow } from '@/components/agent/settings-parts';
@@ -155,7 +156,7 @@ export default function TeamAgentScreen() {
           ) : <ActivityIndicator size="large" color="#FFCE48" />}
         </View>
       ) : (
-        <ScrollView contentContainerStyle={padBottom([s.body, { paddingBottom: 32 }], bottomInset)}
+        <ScrollView contentContainerStyle={padBottom([s.body, { paddingBottom: tab === 'settings' && owner ? 32 + SAVE_DOCK_CLEARANCE : 32 }], bottomInset)}
           keyboardShouldPersistTaps="handled" refreshControl={refreshControl}>
           <View style={s.hero}>
             <View style={s.heroRow}>
@@ -352,12 +353,6 @@ export default function TeamAgentScreen() {
                     onChange={(hands_off) => setD({ ...d, hands_off })} />
                 </Section>
               )}
-              {owner && (
-                <TouchableOpacity style={[s.save, (!dirty || saving) && s.saveOff]} disabled={!dirty || saving}
-                  onPress={() => store(d, 'Saved').catch(() => {})} accessibilityRole="button">
-                  {saving ? <ActivityIndicator color="#111827" /> : <ThemedText style={s.saveText}>Save</ThemedText>}
-                </TouchableOpacity>
-              )}
             </View>
           )}
         </ScrollView>
@@ -382,6 +377,10 @@ export default function TeamAgentScreen() {
           ]}
           onSave={async () => { await store(rec, 'Recommended settings saved'); setRec(null); }} />
       )}
+      {/* One Save pinned at the bottom while the owner has changes (components/agent/save-dock.tsx). */}
+      <SaveBar visible={owner && tab === 'settings' && dirty} saving={saving} bottom={16 + bottomInset}
+        onSave={() => { if (d) store(d, 'Saved').catch(() => {}); }}
+        onUndo={() => { if (settings) setD(draftOf(settings)); }} />
       {appAlert.element}
     </View>
   );

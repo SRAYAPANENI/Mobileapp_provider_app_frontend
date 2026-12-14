@@ -6,9 +6,10 @@ import { ThemedText } from '@/components/themed-text';
 import { Fonts } from '@/constants/theme';
 import { AgentHandsOff, ProviderAgentSettings, ProviderHandsOff, SkoFyApi } from '@/services/api';
 import { rezLiveOn, setRezLive } from '@/services/rezBoard';
+import { useSaveDock } from '@/components/agent/save-dock';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Wand2 } from 'lucide-react-native';
-import { ActivityIndicator, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Search, Wand2, X } from 'lucide-react-native';
+import { Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 
 const DISTANCES = [5, 10, 25, 50];
 const NOTICE = [0, 1, 2, 4, 12, 24];
@@ -73,7 +74,7 @@ export function AgentSettings({ settings, onSaved, onMessage }: Props) {
   const dirty = useMemo(() => JSON.stringify(d) !== JSON.stringify(draftOf(settings)), [d, settings]);
   const set = (patch: Partial<Draft>) => setD((prev) => ({ ...prev, ...patch }));
 
-  const save = async () => {
+  const save = async (): Promise<boolean> => {
     setSaving(true);
     try {
       const next = await SkoFyApi.agent.save({
@@ -83,12 +84,16 @@ export function AgentSettings({ settings, onSaved, onMessage }: Props) {
       });
       onSaved(next);
       onMessage('success', 'Saved', `${next.name} works this way from now on.`);
+      return true;
     } catch (err: any) {
       onMessage('error', 'Not saved', err?.message ?? 'Please try again.');
+      return false;
     } finally {
       setSaving(false);
     }
   };
+  // Saved from the screen's Save bar (components/agent/save-dock.tsx).
+  useSaveDock('rez-settings', { dirty, saving, save, undo: () => setD(draftOf(settings)), order: 1 });
 
   // The switches and quiet hours save as they're tapped, like the customer's.
   const control = async (patch: Parameters<typeof SkoFyApi.agent.controls>[0]) => {
@@ -234,12 +239,10 @@ export function AgentSettings({ settings, onSaved, onMessage }: Props) {
       </Section>
 
       {settings.skills.length > 1 && (
-        <Section title="Skills it watches" hint={d.skill_ids.length ? undefined : 'All of your skills.'}>
-          <View style={s.chips}>
-            {settings.skills.map((sk) => (
-              <Chip key={sk.id} label={sk.name} on={d.skill_ids.includes(sk.id)} onPress={() => toggleSkill(sk.id)} />
-            ))}
-          </View>
+        <Section title="Skills it watches"
+          hint={d.skill_ids.length ? `${d.skill_ids.length} of ${settings.skills.length} chosen.` : 'All of your skills.'}>
+          <SkillPicker skills={settings.skills} chosen={d.skill_ids} onToggle={toggleSkill}
+            onAll={() => set({ skill_ids: [] })} />
         </Section>
       )}
 
@@ -249,17 +252,65 @@ export function AgentSettings({ settings, onSaved, onMessage }: Props) {
           placeholderTextColor="#9CA3AF" />
       </Section>
 
-      <TouchableOpacity style={[s.save, (!dirty || saving) && s.saveOff]} onPress={save} disabled={!dirty || saving}
-        accessibilityRole="button">
-        {saving ? <ActivityIndicator color="#111827" /> : <ThemedText style={s.saveText}>Save</ThemedText>}
-      </TouchableOpacity>
-
       <HandsOffSettings agentName={settings.name} onMessage={onMessage} reloadKey={handsKey} />
     </View>
   );
 }
 
+const SEARCH_FROM = 6;     // more skills than this: a search box
+const SHOWN_AT_FIRST = 12; // and only this many until "Show all"
+
+// Their skills to watch: search when there are many (typing finds one, no
+// scrolling a long row of chips), chosen ones first, the rest folded away.
+function SkillPicker({ skills, chosen, onToggle, onAll }: {
+  skills: { id: string; name: string }[]; chosen: string[];
+  onToggle: (id: string) => void; onAll: () => void;
+}) {
+  const [query, setQuery] = useState('');
+  const [all, setAll] = useState(false);
+  const q = query.trim().toLowerCase();
+  const found = skills
+    .filter((sk) => !q || sk.name.toLowerCase().includes(q))
+    // Chosen first, so what's on is always in sight.
+    .sort((a, b) => Number(chosen.includes(b.id)) - Number(chosen.includes(a.id)));
+  const shown = q || all ? found : found.slice(0, SHOWN_AT_FIRST);
+  return (
+    <View style={{ gap: 10 }}>
+      {skills.length > SEARCH_FROM && (
+        <View style={s.search}>
+          <Search size={16} color="#9CA3AF" />
+          <TextInput style={s.searchInput} value={query} onChangeText={setQuery} placeholder="Search your skills"
+            placeholderTextColor="#9CA3AF" autoCorrect={false} returnKeyType="search" accessibilityLabel="Search your skills" />
+          {!!query && (
+            <TouchableOpacity onPress={() => setQuery('')} hitSlop={8} accessibilityRole="button" accessibilityLabel="Clear search">
+              <X size={16} color="#6B7280" />
+            </TouchableOpacity>
+          )}
+        </View>
+      )}
+      <View style={s.chips}>
+        {chosen.length > 0 && !q && <Chip label="Watch all" on={false} onPress={onAll} />}
+        {shown.map((sk) => (
+          <Chip key={sk.id} label={sk.name} on={chosen.includes(sk.id)} onPress={() => onToggle(sk.id)} />
+        ))}
+      </View>
+      {q && !found.length && <ThemedText style={s.hint}>None of your skills match “{query.trim()}”.</ThemedText>}
+      {!q && !all && found.length > SHOWN_AT_FIRST && (
+        <TouchableOpacity onPress={() => setAll(true)} accessibilityRole="button">
+          <ThemedText style={s.more}>Show all {found.length}</ThemedText>
+        </TouchableOpacity>
+      )}
+    </View>
+  );
+}
+
 const s = StyleSheet.create({
+  search: {
+    flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 12,
+    paddingHorizontal: 12, backgroundColor: '#F9FAFB',
+  },
+  searchInput: { flex: 1, paddingVertical: 10, fontSize: 14, lineHeight: 20, fontFamily: Fonts.poppins, color: '#111827' },
+  more: { fontSize: 13, lineHeight: 18, fontFamily: Fonts.poppinsSemiBold, color: '#B45309' },
   recommend: {
     flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 18,
     backgroundColor: '#FFFBEB', borderWidth: 1, borderColor: '#FDE68A',

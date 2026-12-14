@@ -3,6 +3,7 @@ import { AgentDay } from '@/components/agent/agent-day';
 import { AgentOutcomesView } from '@/components/agent/agent-outcomes';
 import { AgentPicks } from '@/components/agent/agent-picks';
 import { AgentSettings } from '@/components/agent/agent-settings';
+import { SAVE_DOCK_CLEARANCE, SaveDockHost } from '@/components/agent/save-dock';
 import { YourRezAndTeam } from '@/components/agent/rez-and-team';
 import { ApplyNoteSheet } from '@/components/agent/apply-note-sheet';
 import { ThemedText } from '@/components/themed-text';
@@ -147,7 +148,9 @@ export default function AgentScreen() {
           ) : <ActivityIndicator size="large" color="#FFCE48" />}
         </View>
       ) : (
-        <ScrollView contentContainerStyle={padBottom([s.body, { paddingBottom: 32 }], bottomInset)}
+        // Settings save from one bar pinned at the bottom (components/agent/save-dock.tsx).
+        <SaveDockHost bottom={16 + bottomInset}>
+        <ScrollView contentContainerStyle={padBottom([s.body, { paddingBottom: tab === 'settings' ? 32 + SAVE_DOCK_CLEARANCE : 32 }], bottomInset)}
           keyboardShouldPersistTaps="handled" refreshControl={refreshControl}>
           <View style={s.hero}>
             <View style={s.heroRow}>
@@ -218,6 +221,7 @@ export default function AgentScreen() {
               onMessage={(kind, title, message) => appAlert.show(kind, title, message, undefined, 3000)} />
           )}
         </ScrollView>
+        </SaveDockHost>
       )}
 
       <ApplyNoteSheet
