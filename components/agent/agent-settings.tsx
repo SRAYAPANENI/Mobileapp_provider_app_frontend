@@ -5,9 +5,10 @@ import { TextInput } from '@/components/scaled-text';
 import { ThemedText } from '@/components/themed-text';
 import { Fonts } from '@/constants/theme';
 import { AgentHandsOff, ProviderAgentSettings, ProviderHandsOff, SkoFyApi } from '@/services/api';
+import { rezLiveOn, setRezLive } from '@/services/rezBoard';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Wand2 } from 'lucide-react-native';
-import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 
 const DISTANCES = [5, 10, 25, 50];
 const NOTICE = [0, 1, 2, 4, 12, 24];
@@ -59,6 +60,8 @@ export function AgentSettings({ settings, onSaved, onMessage }: Props) {
   const [switching, setSwitching] = useState(false);
   const [rec, setRec] = useState<Rec | null>(null);
   const [handsKey, setHandsKey] = useState(0);
+  const [live, setLive] = useState(true);
+  useEffect(() => { rezLiveOn().then(setLive).catch(() => {}); }, []);
   // New settings from the server: the form follows them — unless it has
   // unsaved edits (a switch saved on its own mustn't wipe them).
   const saved = useRef(draftOf(settings));
@@ -180,6 +183,14 @@ export function AgentSettings({ settings, onSaved, onMessage }: Props) {
         <View style={s.rule} />
         <SwitchRow title="Draft chat replies" hint="Writes a reply to a customer's message for you to send."
           value={settings.drafts_on ?? true} disabled={switching} onChange={(drafts_on) => control({ drafts_on })} />
+        {Platform.OS === 'android' && (
+          <>
+            <View style={s.rule} />
+            {/* This phone's choice: the quiet line while it runs (services/rezBoard.ts). */}
+            <SwitchRow title="Show it in your notifications" hint="A quiet line while it's working — what it's watching, and Stop when it's about to apply."
+              value={live} onChange={(on) => { setLive(on); void setRezLive(on); }} />
+          </>
+        )}
       </Section>
 
       <Section title="Quiet hours" hint="No notifications from it then. What it finds comes as one summary when they end.">

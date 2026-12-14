@@ -11,9 +11,10 @@ import { padBottom, useBottomInset } from '@/hooks/use-bottom-inset';
 import { useMyBusiness } from '@/hooks/use-my-business';
 import { usePullRefresh } from '@/hooks/use-pull-refresh';
 import { ProviderAgentPick, ProviderAgentSettings, SkoFyApi } from '@/services/api';
+import { syncRezBoard } from '@/services/rezBoard';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { CalendarClock, ChevronLeft, MessageSquareText, Pause, Play, Power, Sparkles, Target, TrendingUp } from 'lucide-react-native';
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, StatusBar, StyleSheet, TouchableOpacity, View } from 'react-native';
 
 type Tab = 'picks' | 'day' | 'results' | 'settings';
@@ -29,6 +30,8 @@ export default function AgentScreen() {
   const myBusiness = useMyBusiness();
   const [settings, setSettings] = useState<ProviderAgentSettings | null>(null);
   const [picks, setPicks] = useState<ProviderAgentPick[]>([]);
+  // Its live line in the shade follows what this screen shows (services/rezBoard.ts).
+  useEffect(() => { if (settings) void syncRezBoard(); }, [settings, picks]);
   const [failed, setFailed] = useState(false);
   const [switching, setSwitching] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);

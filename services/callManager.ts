@@ -11,6 +11,7 @@ import VoipPushNotification from 'react-native-voip-push-notification';
 // LiveKit's WebRTC (our own media server): same CallKit audio-session hooks.
 import { RTCAudioSession } from '@livekit/react-native-webrtc';
 import { SkoFyApi, TokenStore, getFreshAccessToken } from './api';
+import { REZ_PUSH_TYPES, handleRezPress, syncRezBoard } from './rezBoard';
 import { isScreenInFront, openScreen } from './openScreens';
 import { AppLock } from './appLock';
 import { stopAppConfigSocket } from './app-config-socket';
@@ -915,6 +916,14 @@ export function registerSpeakerHandler(fn: (() => void) | null) {
 }
 
 function handleNotifeeEvent(type: EventType, detail: any) {
+  // Rez's live line (services/rezBoard.ts): Stop works without the app;
+  // a tap opens Rez. The line stays — it's redrawn, not dismissed.
+  if (detail.notification?.data?.rezLive && (type === EventType.PRESS || type === EventType.ACTION_PRESS)) {
+    handleRezPress(detail.notification.data, detail.pressAction?.id)
+      .then((route) => { if (route) safeNavigate(() => router.push(route as any)); })
+      .catch(() => {});
+    return;
+  }
   const missedJobId = detail.notification?.data?.missedCallJobId as string | undefined;
   if (missedJobId && (type === EventType.PRESS || type === EventType.ACTION_PRESS)) {
     openChatForMissedCall(missedJobId, (detail.notification?.data?.callerName as string) || '');
@@ -1631,6 +1640,7 @@ function refreshJobLists(data: Record<string, unknown> | undefined): boolean {
 
 export function registerBackgroundHandler() {
   messaging().setBackgroundMessageHandler(async (remoteMessage) => {
+    if (REZ_PUSH_TYPES.has(remoteMessage.data?.type as string)) syncRezBoard().catch(() => {});
     // Nobody logged in: never ring or notify, and stop this token for good.
     if (!(await hasSession())) {
       await messaging().deleteToken().catch(() => {});
@@ -1862,6 +1872,7 @@ export function initCallManager() {
   ]).catch((err) => console.error('Failed to register notification categories:', err));
 
   messaging().onMessage(async (remoteMessage) => {
+    if (REZ_PUSH_TYPES.has(remoteMessage.data?.type as string)) syncRezBoard().catch(() => {});
     if (!(await hasSession())) return;
     if (refreshJobLists(remoteMessage.data)) return;
     if (remoteMessage.data?.type === 'call_cancelled') {

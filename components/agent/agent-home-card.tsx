@@ -2,6 +2,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Fonts } from '@/constants/theme';
 import { useBottomInset } from '@/hooks/use-bottom-inset';
 import { SkoFyApi } from '@/services/api';
+import { syncRezBoard } from '@/services/rezBoard';
 import { router, useFocusEffect } from 'expo-router';
 import { Pause, Sparkles } from 'lucide-react-native';
 import React, { useCallback, useEffect, useState } from 'react';
@@ -56,6 +57,8 @@ export function RezFab({ team, reloadKey }: { team: boolean; reloadKey?: number 
   const load = useCallback(async () => {
     try {
       setState(await (team ? teamState() : ownState()));
+      // Its live line in the shade, kept in step (services/rezBoard.ts).
+      void syncRezBoard();
     } catch {
       setState(null);
     }

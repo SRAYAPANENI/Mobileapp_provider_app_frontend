@@ -11,9 +11,10 @@ import { Fonts } from '@/constants/theme';
 import { padBottom, useBottomInset } from '@/hooks/use-bottom-inset';
 import { usePullRefresh } from '@/hooks/use-pull-refresh';
 import { AgentHandsOff, SkoFyApi, TeamAgentPick, TeamAgentSettings, TeamAgentSwap } from '@/services/api';
+import { syncRezBoard } from '@/services/rezBoard';
 import { router, useFocusEffect } from 'expo-router';
 import { ArrowRightLeft, ChevronLeft, Clock, MapPin, Sparkles, Timer, Users, Wand2 } from 'lucide-react-native';
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, ScrollView, StatusBar, StyleSheet, TouchableOpacity, View } from 'react-native';
 
 type Tab = 'picks' | 'results' | 'settings';
@@ -43,6 +44,8 @@ export default function TeamAgentScreen() {
   const [tab, setTab] = useState<Tab>('picks');
   const [settings, setSettings] = useState<TeamAgentSettings | null>(null);
   const [picks, setPicks] = useState<TeamAgentPick[]>([]);
+  // Its live line in the shade follows what this screen shows (services/rezBoard.ts).
+  useEffect(() => { if (settings) void syncRezBoard(); }, [settings, picks]);
   const [swaps, setSwaps] = useState<TeamAgentSwap[]>([]);
   const [d, setD] = useState<Draft | null>(null);
   const [failed, setFailed] = useState<string | null>(null);

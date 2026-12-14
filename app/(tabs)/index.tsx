@@ -19,6 +19,7 @@ import { useAppConfig } from '@/services/queries/app-config';
 import TermsUpdatedBanner from '@/components/terms-updated-banner';
 import PausedBanner from '@/components/paused-banner';
 import { REZ_FAB_CLEARANCE, RezFab } from '@/components/agent/agent-home-card';
+import { setRezOnline } from '@/services/rezBoard';
 import ScheduledMaintenanceBanner from '@/components/scheduled-maintenance-banner';
 import {
   Clock,
@@ -466,6 +467,8 @@ export default function DashboardScreen() {
     setAvailabilityKnown(true);
     setAvailabilityShown(true);
     writeDashboardCache({ isAvailable: availability.value });
+    // Offline, Rez doesn't look for jobs: its live line goes (services/rezBoard.ts).
+    void setRezOnline(availability.value);
   }, [availability.value]);
   const [refreshing, setRefreshing] = useState(false);
   // Only while notifications are really off (hooks/use-notification-nudge.ts).
