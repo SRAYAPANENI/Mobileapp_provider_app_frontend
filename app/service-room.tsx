@@ -28,7 +28,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Fonts } from '@/constants/theme';
 import { useBottomInset } from '@/hooks/use-bottom-inset';
 import { useServiceRoomJob, type RoomJob } from '@/hooks/use-service-room-job';
-import { SkoFyApi } from '@/services/api';
+import { SkoFyApi, TokenStore } from '@/services/api';
 import { callTapAllowed } from '@/services/callManager';
 import { jobContactOpen } from '@/services/job-contact';
 import { currentPosition } from '@/services/live-position';
@@ -57,6 +57,20 @@ export default function ServiceRoomScreen() {
 
   // Known as open, so a second "open this room" (from the map, a chat) comes back to it.
   useEffect(() => (jobId ? markServiceRoomOpen(jobId) : undefined), [jobId]);
+
+  // The room is the hired provider's. Their owner or dispatcher, sent here by a
+  // team job's notification (Rez's quote…), follows it from the job's page.
+  const assignedTo = detail?.assigned_provider_id ? String(detail.assigned_provider_id) : null;
+  useEffect(() => {
+    if (!assignedTo || !jobId) return;
+    let live = true;
+    TokenStore.getUser().then((me) => {
+      if (live && me?.user_id && me.user_id !== assignedTo) {
+        router.replace({ pathname: '/job-details', params: { id: jobId } } as any);
+      }
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [assignedTo, jobId]);
 
   // Closes this room and whatever is open over it (the map, a chat) — the job
   // can end while another screen is on top, and a plain "back" would close
