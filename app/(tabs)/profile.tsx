@@ -476,7 +476,7 @@ export default function ProfileScreen() {
     setAppLockEnabled(next);
   };
 
-  const [apiSkills, setApiSkills] = useState<{ skill_id: string; name: string; profession: string; is_verified: boolean; skill_o_meter: number }[]>([]);
+  const [apiSkills, setApiSkills] = useState<{ skill_id: string; name: string; profession: string; is_verified: boolean; skill_o_meter: number; pricing?: string | null }[]>([]);
 
   const [proofs, setProofs] = useState<{ id: string; uri: string; videoUrl?: string; skill: string; type: string; description: string }[]>([]);
   const [identityDocUrl, setIdentityDocUrl] = useState<string | null>(null);

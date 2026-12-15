@@ -1,3 +1,4 @@
+import { PayWayChip } from '@/components/pay-way';
 import AnimatedBrandMark from '@/components/animated-brand-mark';
 import React, { useState, useEffect, useRef, useSyncExternalStore } from 'react';
 import { AppState, BackHandler, StyleSheet, View, ScrollView, TouchableOpacity, Switch, Platform, SafeAreaView, ActivityIndicator, useWindowDimensions, RefreshControl } from 'react-native';
@@ -366,6 +367,7 @@ const JobFeedCard = React.memo(function JobFeedCard({
 
       <View style={styles.cardFooter}>
         <View style={styles.feeBlock}>
+          <PayWayChip unit={job.payUnit} venue={job.payVenue} style={{ marginBottom: 6 }} />
           <ThemedText style={styles.feeLabel}>{job.feeLabel ?? 'Service Fee'}</ThemedText>
           {job.priceMissing ? (
             // Straight to this job's skills, opened to their prices — not the
@@ -597,6 +599,9 @@ export default function DashboardScreen() {
         ...feedPrice(j),
         // Several skills: how they add up (services/several-skills.ts).
         pricingRule: severalSkillsRule(j.all_skills_priced, (j.skills ?? []).length, j.shape?.pricing_unit),
+        // How it's paid: inspect & quote, per hour, a set price… (components/pay-way.tsx).
+        payUnit: j.shape?.pricing_unit ?? null,
+        payVenue: j.shape?.venue ?? null,
         skills: j.skills ?? [],
         skillRefs: j.skill_refs ?? [],
         // Previously hardcoded false — ProviderJobView didn't carry images

@@ -1,3 +1,4 @@
+import { PayWayChip } from '@/components/pay-way';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, Fonts } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -30,6 +31,7 @@ function SkillAssessmentRowView({ skill, eligibility, onAction, onRemove }: Prop
         <View style={styles.info}>
           <ThemedText style={styles.name} numberOfLines={2}>{skill.name}</ThemedText>
           <ThemedText style={styles.profession} numberOfLines={1}>{skill.profession}</ThemedText>
+          <PayWayChip unit={skill.pricing} style={{ marginTop: 4 }} />
           <View style={styles.badgeRow}>
             <View style={[styles.levelBadge, { backgroundColor: level.bg, borderColor: level.border }]}>
               <ThemedText style={[styles.levelText, { color: level.color }]}>{level.label}</ThemedText>

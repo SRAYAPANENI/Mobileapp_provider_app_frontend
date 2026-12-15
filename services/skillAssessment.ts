@@ -10,6 +10,8 @@ export interface AssessableSkill {
   is_verified: boolean;
   /** 0–1 */
   skill_o_meter: number;
+  /** How its jobs are paid — QUOTE, HOUR, VISIT, NIGHT, DAY or TRIP (components/pay-way.tsx). */
+  pricing?: string | null;
 }
 
 export interface SkillEligibility {

@@ -1,3 +1,4 @@
+import { PayWayChip, isPayUnit, payWayHint } from '@/components/pay-way';
 import { CareSheetCard } from '@/components/care-sheet-card';
 import { OfflineScreen, useOfflinePage } from '@/components/offline-gate';
 import { AppAlert } from '@/components/app-alert';
@@ -472,6 +473,8 @@ export default function JobDetailsScreen() {
             priceText: (j.my_price ?? j.upfront_price)?.text ?? null,
             // Several skills: how they add up (services/several-skills.ts).
             pricingRule: severalSkillsRule(j.all_skills_priced, requiredSkills.length, j.shape?.pricing_unit),
+            // How it's paid (components/pay-way.tsx).
+            payUnit: j.shape?.pricing_unit ?? null,
             // What the customer needs the provider to have ("fenced yard", "has a van").
             needs: (j.shape?.requirements ?? []) as string[],
             applicantCount: j.applicant_count ?? 0,
@@ -822,6 +825,10 @@ export default function JobDetailsScreen() {
             <View style={{ flex: 1 }}>
               <Text style={styles.jobTitle}>{job.title}</Text>
               {!!job.businessName && <Text style={styles.locationText}>For {job.businessName}</Text>}
+              <PayWayChip unit={job.payUnit} venue={job.venue} style={{ marginTop: 6 }} />
+              {isPayUnit(job.payUnit) && (
+                <Text style={styles.payHint}>{payWayHint(job.payUnit, job.venue)}</Text>
+              )}
               <View style={styles.locationLink}>
                 <MapPin size={16} color="#6B7280" />
                 <Text style={styles.locationText}>{job.jobKind === 'PICKUP_DROPOFF' ? `Pickup: ${job.location}` : job.location}</Text>
@@ -1442,6 +1449,7 @@ function makeStyles(t: typeof Colors.light) { return StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
+  payHint: { fontSize: 12, lineHeight: 17, fontFamily: Fonts.poppins, color: t.textSecondary, marginTop: 4 },
   locationText: {
     fontSize: 13,
     lineHeight: 19,
