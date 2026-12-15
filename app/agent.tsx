@@ -4,7 +4,7 @@ import { AgentOutcomesView } from '@/components/agent/agent-outcomes';
 import { AgentPicks } from '@/components/agent/agent-picks';
 import { AgentSettings } from '@/components/agent/agent-settings';
 import { SAVE_DOCK_CLEARANCE, SaveDockHost } from '@/components/agent/save-dock';
-import { YourRezAndTeam } from '@/components/agent/rez-and-team';
+import { OwnerRezAndTeam, YourRezAndTeam } from '@/components/agent/rez-and-team';
 import { ApplyNoteSheet } from '@/components/agent/apply-note-sheet';
 import { ThemedText } from '@/components/themed-text';
 import { Fonts } from '@/constants/theme';
@@ -198,6 +198,7 @@ export default function AgentScreen() {
 
           {/* Works for an employer too: which jobs are Rez's, which go through them. */}
           {memberOf && <YourRezAndTeam agentName={name} business={memberOf.business} hours={memberOf.hours} />}
+          {!!settings.team_takes && <OwnerRezAndTeam agentName={name} business={settings.team_takes} />}
 
           <View style={s.tabs} accessibilityRole="tablist">
             {([['picks', `Picks${picks.length ? ` (${picks.length})` : ''}`], ['day', 'Day'], ['results', 'Results'], ['settings', 'Settings']] as [Tab, string][])

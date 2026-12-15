@@ -71,13 +71,50 @@ export function YourRezAndTeam({ agentName, business, hours }: { agentName: stri
   );
 }
 
+/** On their own Rez's screen, for an owner whose Team Rez is on. */
+export function OwnerRezAndTeam({ agentName, business }: { agentName: string; business: string }) {
+  return (
+    <Explainer
+      title={`${agentName} and Team Rez`}
+      summary={`Team Rez handles the jobs that reach you, for ${business} — it may name you. ${agentName} handles requests sent to you by name.`}
+      lines={[
+        {
+          icon: <Building2 size={15} color="#92400E" />,
+          title: 'Jobs that reach you',
+          text: `Team Rez looks at them for ${business} and names whoever on the team should do it — you included. One agent per job, so you never compete with your own business.`,
+        },
+        {
+          icon: <Inbox size={15} color="#92400E" />,
+          title: 'Requests sent to you by name',
+          text: `Yours. ${agentName} handles these; Team Rez never touches them.`,
+        },
+        {
+          icon: <UserRound size={15} color="#92400E" />,
+          title: 'Applying as yourself',
+          text: `You still can, by hand, on any job. Turn Team Rez off and ${agentName} watches every job for you again.`,
+        },
+      ]}
+    />
+  );
+}
+
 /** On Team Rez's screen, for the owner and dispatchers. */
 export function TeamRezAndMembers() {
   return (
     <Explainer
       title="Team Rez and your members"
-      summary="Team Rez only picks members for jobs inside the hours they've agreed with you. At other times they work for themselves."
+      summary="Team Rez shares the team's jobs fairly among members, inside the hours they've agreed with you. At other times they work for themselves."
       lines={[
+        {
+          icon: <Handshake size={15} color="#92400E" />,
+          title: 'Sharing the work',
+          text: 'It names whoever has had the fewest of the team’s jobs lately, unless they’re much further away. If that person can’t be named when it applies, it names the next one.',
+        },
+        {
+          icon: <UserRound size={15} color="#92400E" />,
+          title: 'You, the owner',
+          text: 'Team Rez may name you too. While it’s on, your own Rez leaves the jobs reaching you to it, and handles requests sent to you by name.',
+        },
         {
           icon: <Building2 size={15} color="#92400E" />,
           title: 'Inside their hours with you',

@@ -1089,6 +1089,9 @@ export interface ProviderAgentSettings {
   enabled: boolean;
   name: string;
   custom_name: boolean;
+  /** They own a business whose Team Rez is on: its name. Team Rez handles the
+   * jobs reaching them; their own Rez keeps to requests sent to them by name. */
+  team_takes?: string | null;
   wishes: string | null;
   reply_notes: string | null;
   /** Their own limit; null = their preferred radius (preferred_radius_km). */

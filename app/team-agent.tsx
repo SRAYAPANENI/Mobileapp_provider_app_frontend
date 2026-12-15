@@ -258,7 +258,7 @@ export default function TeamAgentScreen() {
                 <AgentOrb size={44} rings={false} name="Team Rez" mood={settings.enabled ? 'idle' : 'off'} />
                 <ThemedText style={s.emptyTitle}>{settings.enabled ? 'Nothing waiting' : 'Team Rez is off'}</ThemedText>
                 <ThemedText style={s.muted}>
-                  When a job fits the team, it shows who could go — free then, nearest, verified for it.
+                  When a job fits the team, it shows who could go — verified for it, free then, and sharing the work fairly.
                 </ThemedText>
               </View>
             ) : picks.length === 0 ? null : picks.map((p) => (
