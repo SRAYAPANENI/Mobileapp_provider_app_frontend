@@ -1,10 +1,11 @@
 import { useAppAlert } from '@/components/app-alert';
-import { Text, TextInput } from '@/components/scaled-text';
+import { Text } from '@/components/scaled-text';
 import { Fonts } from '@/constants/theme';
 import * as Location from 'expo-location';
 import { PackageCheck, ShieldCheck } from 'lucide-react-native';
 import React, { useRef, useState } from 'react';
-import { Pressable, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { CodeBoxes, type CodeBoxesHandle } from '@/components/code-boxes';
 
 const CODE_LENGTH = 4;
 
@@ -31,8 +32,9 @@ export function CodeHandoverForm({
   title, body, requestLabel, confirmLabel, requestedMessage, placeName, onRequest, onVerify, onDone, lockedReason,
 }: CodeHandoverFormProps) {
   const appAlert = useAppAlert();
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<CodeBoxesHandle>(null);
   const [code, setCode] = useState('');
+  const [error, setError] = useState<string | null>(null);
   const [requesting, setRequesting] = useState(false);
   const [verifying, setVerifying] = useState(false);
 
@@ -49,8 +51,8 @@ export function CodeHandoverForm({
     }
   };
 
-  const confirm = async () => {
-    if (code.length !== CODE_LENGTH) return;
+  const confirm = async (value: string = code) => {
+    if (value.length !== CODE_LENGTH || verifying) return;
     setVerifying(true);
     try {
       const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }).catch(() => null);
@@ -58,14 +60,16 @@ export function CodeHandoverForm({
         appAlert.show('error', 'Location needed', `Turn on location — this only counts at ${placeName}.`);
         return;
       }
-      await onVerify(code, loc.coords.latitude, loc.coords.longitude);
+      await onVerify(value, loc.coords.latitude, loc.coords.longitude);
       setCode('');
       onDone();
     } catch (err: any) {
       if (err?.error_code === 'NOT_AT_LOCATION') {
         appAlert.show('warning', `Not at ${placeName}`, err.message ?? `You need to be at ${placeName}.`);
       } else {
-        appAlert.show('error', 'Not confirmed', err?.message ?? 'That code is incorrect or expired.');
+        setError(err?.message ?? 'That code is incorrect or expired.');
+        setCode('');
+        inputRef.current?.focus();
       }
     } finally {
       setVerifying(false);
@@ -84,30 +88,30 @@ export function CodeHandoverForm({
         <Text style={s.secondaryText}>{lockedReason || (requesting ? 'Sending…' : requestLabel)}</Text>
       </TouchableOpacity>
 
-      <Pressable style={s.boxes} onPress={() => inputRef.current?.focus()}>
-        {Array.from({ length: CODE_LENGTH }, (_, i) => (
-          <View key={i} style={[s.box, code[i] ? s.boxFilled : null]}>
-            <Text style={s.digit}>{code[i] ?? ''}</Text>
-          </View>
-        ))}
-      </Pressable>
-      <TextInput
-        ref={inputRef}
-        value={code}
-        onChangeText={(t) => setCode(t.replace(/\D/g, '').slice(0, CODE_LENGTH))}
-        keyboardType="number-pad"
-        maxLength={CODE_LENGTH}
-        style={s.hiddenInput}
-        caretHidden
-      />
+      <View style={s.boxes}>
+        <CodeBoxes
+          ref={inputRef}
+          value={code}
+          onChange={(c) => { setError(null); setCode(c); }}
+          onComplete={confirm}
+          error={error}
+          disabled={verifying}
+          length={CODE_LENGTH}
+        />
+      </View>
 
       <TouchableOpacity
-        style={[s.primary, (code.length !== CODE_LENGTH || verifying) && s.dim]}
-        onPress={confirm}
+        style={[s.primary, code.length !== CODE_LENGTH && !verifying && s.primaryOff]}
+        onPress={() => confirm()}
         disabled={code.length !== CODE_LENGTH || verifying}
+        accessibilityRole="button"
       >
-        <PackageCheck size={20} color="#fff" />
-        <Text style={s.primaryText}>{verifying ? 'Checking…' : confirmLabel}</Text>
+        {verifying ? <ActivityIndicator color="#fff" /> : (
+          <>
+            <PackageCheck size={20} color={code.length === CODE_LENGTH ? '#fff' : '#9CA3AF'} />
+            <Text style={[s.primaryText, code.length !== CODE_LENGTH && s.primaryTextOff]}>{confirmLabel}</Text>
+          </>
+        )}
       </TouchableOpacity>
       {appAlert.element}
     </View>
@@ -121,12 +125,10 @@ const s = StyleSheet.create({
   body: { fontSize: 13, lineHeight: 18, fontFamily: Fonts.poppins, color: '#6B7280' },
   secondary: { height: 46, borderRadius: 14, borderWidth: 1, borderColor: '#E5E7EB', alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff' },
   secondaryText: { fontSize: 14, fontFamily: Fonts.poppinsSemiBold, color: '#111827' },
-  boxes: { flexDirection: 'row', justifyContent: 'center', gap: 12, marginVertical: 4 },
-  box: { width: 54, height: 60, borderRadius: 14, borderWidth: 1.5, borderColor: '#E5E7EB', alignItems: 'center', justifyContent: 'center', backgroundColor: '#F9FAFB' },
-  boxFilled: { borderColor: '#FFCE48', backgroundColor: '#FFFBEB' },
-  digit: { fontSize: 24, fontFamily: Fonts.poppinsBold, color: '#111827' },
-  hiddenInput: { position: 'absolute', opacity: 0, height: 1, width: 1 },
-  primary: { height: 52, borderRadius: 16, backgroundColor: '#10B981', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  boxes: { marginVertical: 6 },
+  primary: { height: 52, borderRadius: 14, backgroundColor: '#16A34A', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   primaryText: { fontSize: 15, fontFamily: Fonts.poppinsBold, color: '#fff' },
+  primaryOff: { backgroundColor: '#F3F4F6' },
+  primaryTextOff: { color: '#9CA3AF' },
   dim: { opacity: 0.6 },
 });

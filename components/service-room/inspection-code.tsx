@@ -1,14 +1,20 @@
-import { MapPin } from 'lucide-react-native';
+import { KeyRound, MapPin, RefreshCw } from 'lucide-react-native';
 import React, { useRef, useState } from 'react';
-import { Pressable, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { CodeBoxes, type CodeBoxesHandle } from '@/components/code-boxes';
 import { showDialog } from '@/components/alert-host';
 import { ThemedText } from '@/components/themed-text';
+import { Fonts } from '@/constants/theme';
 import { SkoFyApi } from '@/services/api';
 import { currentPosition } from '@/services/live-position';
-import { roomStyles as s } from './styles';
+import { roomStyles } from './styles';
 
 // At the customer's place: ask for the 4-digit code on their screen, enter it,
 // and the inspection starts — checked against where the provider is.
+// The fourth digit checks it straight away; a wrong code says so under the
+// boxes and clears them, so the next try is just typing again.
+
+const LENGTH = 4;
 
 export function InspectionCode({ jobId, onVerified, arrived, atYourPlace = false }: {
   jobId: string;
@@ -19,9 +25,10 @@ export function InspectionCode({ jobId, onVerified, arrived, atYourPlace = false
   atYourPlace?: boolean;
 }) {
   const [code, setCode] = useState('');
+  const [error, setError] = useState<string | null>(null);
   const [requesting, setRequesting] = useState(false);
   const [verifying, setVerifying] = useState(false);
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<CodeBoxesHandle>(null);
 
   const request = async () => {
     setRequesting(true);
@@ -35,8 +42,8 @@ export function InspectionCode({ jobId, onVerified, arrived, atYourPlace = false
     }
   };
 
-  const verify = async () => {
-    if (code.length !== 4) return;
+  const verify = async (value: string) => {
+    if (value.length !== LENGTH || verifying) return;
     const coords = await currentPosition();
     if (!coords) {
       showDialog('Location Required', 'Turn on location to start the inspection.', undefined, { type: 'error' });
@@ -44,80 +51,105 @@ export function InspectionCode({ jobId, onVerified, arrived, atYourPlace = false
     }
     setVerifying(true);
     try {
-      await SkoFyApi.jobs.verifyInspectionOtp(jobId, code, coords.latitude, coords.longitude);
+      await SkoFyApi.jobs.verifyInspectionOtp(jobId, value, coords.latitude, coords.longitude);
       setCode('');
       onVerified();
     } catch (err: any) {
       if (err?.error_code === 'NOT_AT_LOCATION') {
         showDialog('Too Far From Job Site', err.message ?? "You need to be at the customer's location.", undefined, { type: 'warning' });
       } else {
-        showDialog('Invalid Code', err?.message ?? 'That code is incorrect or expired.', undefined, { type: 'error' });
+        setError(err?.message ?? 'That code is incorrect or expired.');
+        setCode('');
+        inputRef.current?.focus();
       }
     } finally {
       setVerifying(false);
     }
   };
 
-  const intro = (
-      <ThemedText style={s.note}>
-        {atYourPlace
-          ? 'When the customer arrives at your place, ask for the 4-digit code on their screen to start inspecting.'
-          : arrived
-            ? 'Ask for the 4-digit code on the customer’s screen and enter it here to start inspecting. It shows once their visiting fee is paid.'
-            : 'Tap “I’m here” when you arrive — the customer gets a 4-digit code to give you.'}
-      </ThemedText>
-  );
+  const hint = atYourPlace
+    ? 'When the customer arrives at your place, ask for the code on their screen.'
+    : arrived
+      ? 'It’s on the customer’s screen once their visiting fee is paid.'
+      : 'Tap “I’m here” when you arrive — the customer gets a 4-digit code to give you.';
+
   // "I'm here" first (the button above): there's no code to enter yet.
-  if (!arrived) return intro;
+  if (!arrived) return <ThemedText style={roomStyles.note}>{hint}</ThemedText>;
+
+  const ready = code.length === LENGTH && !verifying;
 
   return (
-    <View>
-      {intro}
+    <View style={s.card}>
+      <View style={s.header}>
+        <View style={s.headerIcon}><KeyRound size={18} color="#B45309" /></View>
+        <View style={{ flex: 1 }}>
+          <ThemedText style={s.title}>Enter the customer’s code</ThemedText>
+          <ThemedText style={s.sub}>{hint}</ThemedText>
+        </View>
+      </View>
+
       {/* At the customer's, "I'm here" already sent it: this only sends it again. */}
       {atYourPlace && (
-        <TouchableOpacity style={[s.primaryBtn, requesting && { opacity: 0.5 }]} onPress={request} disabled={requesting}>
-          <MapPin size={20} color="#fff" />
-          <ThemedText style={s.primaryBtnText}>{requesting ? 'Sending…' : 'Show the customer their code'}</ThemedText>
+        <TouchableOpacity style={[s.showBtn, requesting && { opacity: 0.6 }]} onPress={request} disabled={requesting} accessibilityRole="button">
+          <MapPin size={16} color="#111827" />
+          <ThemedText style={s.showBtnText}>{requesting ? 'Sending…' : 'Show the customer their code'}</ThemedText>
         </TouchableOpacity>
       )}
 
-      <ThemedText style={s.otpLabel}>Enter the 4-digit code</ThemedText>
-      <View style={s.otpContainer}>
-        <Pressable onPress={() => inputRef.current?.focus()} style={s.otpBoxesRow} accessibilityLabel="Enter the 4-digit code">
-          {[0, 1, 2, 3].map((idx) => {
-            const digit = code[idx] || '';
-            const focused = code.length === idx || (code.length === 4 && idx === 3);
-            return (
-              <View key={idx} style={[s.otpBox, digit ? s.otpBoxFilled : null, focused ? s.otpBoxFocused : null]}>
-                <ThemedText style={[s.otpDigit, digit ? s.otpDigitFilled : null]}>{digit}</ThemedText>
-              </View>
-            );
-          })}
-        </Pressable>
-        <TextInput
+      <View style={s.boxes}>
+        <CodeBoxes
           ref={inputRef}
-          style={s.hiddenInput}
-          keyboardType="number-pad"
-          maxLength={4}
           value={code}
-          onChangeText={(text) => setCode(text.replace(/[^0-9]/g, ''))}
-          caretHidden
+          onChange={(c) => { setError(null); setCode(c); }}
+          onComplete={verify}
+          error={error}
+          disabled={verifying}
+          length={LENGTH}
         />
       </View>
+
       <TouchableOpacity
-        style={[s.primaryBtn, (verifying || code.length !== 4) && { opacity: 0.5 }]}
-        onPress={verify}
-        disabled={verifying || code.length !== 4}
+        style={[s.startBtn, !ready && s.startBtnOff]}
+        onPress={() => verify(code)}
+        disabled={!ready}
+        accessibilityRole="button"
       >
-        <ThemedText style={s.primaryBtnText}>{verifying ? 'Verifying…' : 'Verify & Start Inspection'}</ThemedText>
+        {verifying
+          ? <ActivityIndicator color="#fff" />
+          : <ThemedText style={[s.startText, !ready && s.startTextOff]}>Start inspection</ThemedText>}
       </TouchableOpacity>
+
       {!atYourPlace && (
-        <TouchableOpacity onPress={request} disabled={requesting} style={{ paddingVertical: 12 }} accessibilityRole="button">
-          <ThemedText style={[s.note, { textAlign: 'center', textDecorationLine: 'underline', marginBottom: 0 }]}>
-            {requesting ? 'Sending…' : 'Customer can’t see a code? Send it again'}
-          </ThemedText>
+        <TouchableOpacity onPress={request} disabled={requesting} style={s.resend} accessibilityRole="button" hitSlop={8}>
+          <RefreshCw size={14} color="#2563EB" />
+          <ThemedText style={s.resendText}>{requesting ? 'Sending…' : 'Customer can’t see it? Send it again'}</ThemedText>
         </TouchableOpacity>
       )}
     </View>
   );
 }
+
+const s = StyleSheet.create({
+  card: {
+    marginBottom: 14, padding: 16, borderRadius: 20, backgroundColor: '#FFFFFF',
+    borderWidth: 1, borderColor: '#E5E7EB',
+  },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  headerIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#FEF3C7', alignItems: 'center', justifyContent: 'center' },
+  title: { fontSize: 15.5, lineHeight: 21, fontFamily: Fonts.poppinsBold, color: '#111827' },
+  sub: { marginTop: 1, fontSize: 12.5, lineHeight: 17, fontFamily: Fonts.poppins, color: '#6B7280' },
+  showBtn: {
+    marginTop: 14, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center',
+    paddingVertical: 11, borderRadius: 12, backgroundColor: '#FFCE48',
+  },
+  showBtnText: { fontSize: 14, lineHeight: 19, fontFamily: Fonts.poppinsBold, color: '#111827' },
+  boxes: { marginTop: 18 },
+  startBtn: {
+    marginTop: 18, minHeight: 52, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#16A34A',
+  },
+  startBtnOff: { backgroundColor: '#F3F4F6' },
+  startText: { fontSize: 15.5, lineHeight: 21, fontFamily: Fonts.poppinsBold, color: '#FFFFFF' },
+  startTextOff: { color: '#9CA3AF' },
+  resend: { marginTop: 12, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', paddingVertical: 4 },
+  resendText: { fontSize: 13, lineHeight: 18, fontFamily: Fonts.poppinsSemiBold, color: '#2563EB' },
+});

@@ -37,22 +37,6 @@ export const roomStyles = StyleSheet.create({
   inputBig: { fontSize: 17, fontWeight: '700' },
   row: { flexDirection: 'row', gap: 6, marginBottom: 6 },
 
-  // The 4-digit inspection code.
-  otpLabel: { fontSize: 12, fontFamily: Fonts.poppinsSemiBold, color: '#9CA3AF', textAlign: 'center', marginTop: 12 },
-  otpContainer: { marginVertical: 14, alignItems: 'center', justifyContent: 'center', position: 'relative', height: 64 },
-  otpBoxesRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 12, width: '100%' },
-  otpBox: {
-    width: 58, height: 62, borderRadius: 14, borderWidth: 1.5, borderColor: '#E5E7EB',
-    backgroundColor: '#F9FAFB', alignItems: 'center', justifyContent: 'center',
-  },
-  otpBoxFilled: { borderColor: '#FDE68A', backgroundColor: '#FFFBEB' },
-  otpBoxFocused: { borderColor: '#FFCE48', borderWidth: 2, backgroundColor: '#FFFFFF' },
-  otpDigit: {
-    fontSize: 24, lineHeight: 30, fontFamily: Fonts.poppinsBold, color: '#9CA3AF', textAlign: 'center', includeFontPadding: false,
-  },
-  otpDigitFilled: { color: '#111827' },
-  hiddenInput: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, opacity: 0, color: 'transparent' },
-
   // The pickup.
   photoBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 14,
