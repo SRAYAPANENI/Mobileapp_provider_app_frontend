@@ -1874,9 +1874,17 @@ export const SkoFyApi = {
         body: JSON.stringify({ message }),
       }),
 
-    // early: a booked visit before its trip opens, the customer having agreed (services/slot-window.ts).
-    startNavigation: async (jobId: string, early = false) =>
-      request(`/jobs/${jobId}/start-navigation${early ? '?early=true' : ''}`, { method: 'POST' }),
+    startNavigation: async (jobId: string) =>
+      request(`/jobs/${jobId}/start-navigation`, { method: 'POST' }),
+
+    // Coming earlier than a booked visit's time — the customer must say yes
+    // (skofy-backend app/services/early_start_service.py).
+    askEarlyStart: async (jobId: string, startAt: Date) =>
+      request(`/jobs/${jobId}/early-start`, { method: 'POST', body: JSON.stringify({ start_at: startAt.toISOString() }) }),
+    answerEarlyStart: async (jobId: string, accept: boolean) =>
+      request(`/jobs/${jobId}/early-start/answer`, { method: 'POST', body: JSON.stringify({ accept }) }),
+    cancelEarlyStart: async (jobId: string) =>
+      request(`/jobs/${jobId}/early-start/cancel`, { method: 'POST' }),
 
     /** @deprecated superseded by the OTP-gated inspection flow below. */
     markStarted: async (jobId: string, lat: number, lng: number) =>
@@ -1977,8 +1985,8 @@ export const SkoFyApi = {
       request(`/jobs/${jobId}/inspection/end-code`, { method: 'POST', body: JSON.stringify({ code }) }),
 
     /** "I'm here" — at the job, checked against its location (§3). */
-    markArrived: async (jobId: string, lat: number, lng: number, early = false): Promise<{ arrived_at: string; can_report_absent_at: string | null }> =>
-      request(`/jobs/${jobId}/arrived${early ? '?early=true' : ''}`, { method: 'POST', body: JSON.stringify({ lat, lng }) }),
+    markArrived: async (jobId: string, lat: number, lng: number): Promise<{ arrived_at: string; can_report_absent_at: string | null }> =>
+      request(`/jobs/${jobId}/arrived`, { method: 'POST', body: JSON.stringify({ lat, lng }) }),
 
     // ── Priced up front: check-in, hand-over and updates (phase 4) ───────
 

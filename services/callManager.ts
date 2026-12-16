@@ -684,6 +684,8 @@ const SERVICE_ROOM_UPDATES = new Set([
   // The pickup code renewed; the customer stopped the waiting clock; a
   // dispute on a job you bought shopping for; an online job's link or session.
   'pickup_code', 'wait_stopped', 'job_disputed', 'meeting_link',
+  // Coming earlier than booked: the customer asked, answered or called it off.
+  'early_start_asked', 'early_start_answered', 'early_start_cancelled',
 ]);
 
 /** Money after the job — a tip, a payment reversed, a recovery: Earnings. */

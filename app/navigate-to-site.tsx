@@ -9,7 +9,6 @@ import { sendTripViaSocket, type TripFigures } from '@/services/location-socket'
 import { callTapAllowed } from '@/services/callManager';
 import { router, useLocalSearchParams } from 'expo-router';
 import { emitRoomEvent, isServiceRoomOpen, openServiceRoom } from '@/services/service-room';
-import { isEarly } from '@/services/slot-window';
 import * as Location from 'expo-location';
 import { ChevronLeft, Navigation, MapPin, LocateFixed, MessageSquare, Phone } from 'lucide-react-native';
 import React, { useEffect, useRef, useState } from 'react';
@@ -139,7 +138,7 @@ export default function NavigateToSiteScreen() {
     try {
       await (stop === 'dropoff'
         ? SkoFyApi.jobs.arrivedAtDropoff(jobId, here.latitude, here.longitude)
-        : SkoFyApi.jobs.markArrived(jobId, here.latitude, here.longitude, isEarly(jobId)));
+        : SkoFyApi.jobs.markArrived(jobId, here.latitude, here.longitude));
       openServiceRoom(jobId, { replaceCurrent: true });
     } catch (err: any) {
       appAlert.show(
@@ -203,12 +202,12 @@ export default function NavigateToSiteScreen() {
           new Promise<null>((r) => setTimeout(() => r(null), 4000)),
         ]) ?? await Location.getLastKnownPositionAsync({ maxAge: 300000 }).catch(() => null);
         if (here) await SkoFyApi.tracking.updateLocation(here.coords.latitude, here.coords.longitude).catch(() => {});
-        await SkoFyApi.jobs.startNavigation(jobId, isEarly(jobId));
+        await SkoFyApi.jobs.startNavigation(jobId);
         emitRoomEvent({ type: 'set_off', jobId });
         return;
       } catch (err: any) {
         // A booked visit whose trip isn't open yet (services/slot-window.ts):
-        // the customer wasn't told — say so, back to the room's "Start early".
+        // the customer wasn't told — say so, back to the room (ask to come earlier there).
         if (err?.error_code === 'TRIP_NOT_OPEN') {
           if (!leftRef.current) {
             appAlert.show('warning', 'Not time to set off yet', err.message,

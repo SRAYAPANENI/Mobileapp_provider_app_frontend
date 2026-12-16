@@ -56,15 +56,13 @@ interface Props {
   wait?: TripWait | null;
   /** Which stop of a delivery this is — the drop-off has its own "I'm here". */
   stop?: 'pickup' | 'dropoff';
-  /** A booked visit before its trip opens, the customer having agreed (services/slot-window.ts). */
-  early?: boolean;
   onError: (title: string, message: string) => void;
 }
 
 // "I'm here" at the job — checked against its location — tells the customer
 // and starts the wait. After the wait, "Customer not here" cancels the job
 // and the visiting fee is the provider's (docs/MONEY_RULES_DESIGN.md §3).
-export function ArrivalPanel({ jobId, arrivedAt, customerExpected, getCoords, onArrived, onCustomerAbsent, onError, wait, stop = 'pickup', early = false }: Props) {
+export function ArrivalPanel({ jobId, arrivedAt, customerExpected, getCoords, onArrived, onCustomerAbsent, onError, wait, stop = 'pickup' }: Props) {
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(Date.now());
 
@@ -99,7 +97,7 @@ export function ArrivalPanel({ jobId, arrivedAt, customerExpected, getCoords, on
         disabled={busy}
         onPress={() => withCoords((lat, lng) => (stop === 'dropoff'
           ? SkoFyApi.jobs.arrivedAtDropoff(jobId, lat, lng)
-          : SkoFyApi.jobs.markArrived(jobId, lat, lng, early)), onArrived)}
+          : SkoFyApi.jobs.markArrived(jobId, lat, lng)), onArrived)}
       >
         {busy ? <ActivityIndicator color="#111827" /> : <MapPinCheck size={18} color="#111827" />}
         <Text style={s.arriveText}>{stop === 'dropoff' ? "I'm at the drop-off" : "I'm here"}</Text>

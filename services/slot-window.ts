@@ -1,26 +1,24 @@
 /**
  * A booked visit's trip opens shortly before it (server: app/domain/slot_window.py,
  * which sends `trip_opens_at` with the job). The room is open from the hire,
- * but Navigate, "I'm here" and the code wait until then — unless the customer
- * agreed to earlier, which the provider confirms ("Start early").
+ * but Navigate, "I'm here" and the code wait until then. To come earlier, one
+ * of them asks for a time and the other says yes (`early_start`,
+ * app/services/early_start_service.py) — the server then opens the trip from it.
  */
 
-// Jobs the provider said the customer agreed to start early. Kept while the
-// app runs: once they set off, the server knows (navigation_started_at).
-const early = new Set<string>();
-
-export function startEarly(jobId: string): void {
-  early.add(jobId);
-}
-
-export function isEarly(jobId: string): boolean {
-  return early.has(jobId);
-}
+/** The ask open now, or the earlier time agreed (job detail's `early_start`). */
+export type EarlyStart = {
+  id: string;
+  asked_by: 'CUSTOMER' | 'PROVIDER';
+  start_at: string;
+  status: 'PENDING' | 'ACCEPTED';
+  can_ask: boolean;
+};
 
 /** When the trip opens, if it's still held back now; else null (go ahead). */
-export function tripHeldUntil(jobId: string, detail: any, status: string, now = Date.now()): number | null {
+export function tripHeldUntil(detail: any, status: string, now = Date.now()): number | null {
   if (status !== 'ACCEPTED' || !detail?.trip_opens_at) return null;
-  if (detail.navigation_started_at || detail.arrived_at || early.has(jobId)) return null;
+  if (detail.navigation_started_at || detail.arrived_at) return null;
   const opens = new Date(detail.trip_opens_at).getTime();
   return Number.isFinite(opens) && now < opens ? opens : null;
 }
