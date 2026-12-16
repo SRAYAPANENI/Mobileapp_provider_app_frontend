@@ -34,6 +34,8 @@ import { jobContactOpen } from '@/services/job-contact';
 import { currentPosition } from '@/services/live-position';
 import { isBuyForMe, isDelivered, isDelivery, isOrderCollected, navigationTarget, purchaseSummary } from '@/services/pickupDelivery';
 import { emitRoomEvent, markServiceRoomOpen } from '@/services/service-room';
+import { BookedSlotCard } from '@/components/service-room/booked-slot-card';
+import { isEarly, startEarly, tripHeldUntil } from '@/services/slot-window';
 
 // A hired job's room: who it's for, where, and the one step to do now —
 // arrive, check in, inspect, invoice, collect, deliver, complete.
@@ -54,6 +56,17 @@ export default function ServiceRoomScreen() {
   const { job, detail, loading, failed, ended, active, refresh, setDetail, retry } = useServiceRoomJob(jobId);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+
+  // A booked visit before its trip opens: Navigate, "I'm here" and the code
+  // wait (services/slot-window.ts) — and open by themselves when it's time.
+  const [, redraw] = useState(0);
+  const heldUntil = job ? tripHeldUntil(job.id, detail, job.status) : null;
+  useEffect(() => {
+    if (!heldUntil) return;
+    // At most an hour at a time: a timer days long isn't kept by the phone.
+    const t = setTimeout(() => redraw((n) => n + 1), Math.min(heldUntil - Date.now() + 1000, 3600000));
+    return () => clearTimeout(t);
+  }, [heldUntil]);
 
   // Known as open, so a second "open this room" (from the map, a chat) comes back to it.
   useEffect(() => (jobId ? markServiceRoomOpen(jobId) : undefined), [jobId]);
@@ -265,8 +278,17 @@ export default function ServiceRoomScreen() {
               onMessage={(kind, title, message) => showDialog(title, message, undefined, { type: kind })} />
           )}
 
+          {!!heldUntil && !!detail?.scheduled_at && (
+            <BookedSlotCard
+              startsAt={new Date(detail.scheduled_at).getTime()}
+              opensAt={heldUntil}
+              nobodyHome={!!detail?.nobody_home}
+              onStartEarly={() => { startEarly(job.id); redraw((n) => n + 1); }}
+            />
+          )}
+
           {/* No site to go to for an online job, or one at the provider's own place. */}
-          {job.serviceMode !== 'REMOTE' && detail?.shape?.venue !== 'PROVIDER_PLACE' && navigationTarget(job, detail) && (
+          {!heldUntil && job.serviceMode !== 'REMOTE' && detail?.shape?.venue !== 'PROVIDER_PLACE' && navigationTarget(job, detail) && (
             <TouchableOpacity style={st.navigateBtn} onPress={navigate}>
               <NavIcon size={20} color="#fff" />
               <ThemedText style={st.navigateBtnText}>
@@ -285,6 +307,7 @@ export default function ServiceRoomScreen() {
             onRefused={refused}
             onCancel={() => setCancelOpen(true)}
             onReport={() => setReportOpen(true)}
+            held={!!heldUntil}
           />
         </KeyboardAwareScrollView>
       )}
@@ -379,7 +402,7 @@ function TripCard({ detail }: { detail: any }) {
 
 // ── The step to do now ─────────────────────────────────────────────────────
 
-function StepPanel({ job, detail, refresh, setDetail, onComplete, onCustomerAbsent, onRefused, onCancel, onReport }: {
+function StepPanel({ job, detail, refresh, setDetail, onComplete, onCustomerAbsent, onRefused, onCancel, onReport, held }: {
   job: RoomJob;
   detail: any;
   refresh: () => Promise<any>;
@@ -389,6 +412,8 @@ function StepPanel({ job, detail, refresh, setDetail, onComplete, onCustomerAbse
   onRefused: () => void;
   onCancel: () => void;
   onReport: () => void;
+  /** A booked visit before its trip opens: nothing to do at the door yet. */
+  held: boolean;
 }) {
   const s = roomStyles;
   const status = job.status;
@@ -553,6 +578,10 @@ function StepPanel({ job, detail, refresh, setDetail, onComplete, onCustomerAbse
     );
   }
 
+  if (status === 'ACCEPTED' && held) {
+    return cancelButton;
+  }
+
   if (status === 'ACCEPTED') {
     return (
       <>
@@ -560,6 +589,7 @@ function StepPanel({ job, detail, refresh, setDetail, onComplete, onCustomerAbse
         {feeUnpaid && <VisitFeeWait fee={detail?.inspection_fee} />}
         <ArrivalPanel
           jobId={job.id}
+          early={isEarly(job.id)}
           arrivedAt={detail?.arrived_at}
           customerExpected={atCustomers && !nobodyHome}
           getCoords={currentPosition}

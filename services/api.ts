@@ -1874,8 +1874,9 @@ export const SkoFyApi = {
         body: JSON.stringify({ message }),
       }),
 
-    startNavigation: async (jobId: string) =>
-      request(`/jobs/${jobId}/start-navigation`, { method: 'POST' }),
+    // early: a booked visit before its trip opens, the customer having agreed (services/slot-window.ts).
+    startNavigation: async (jobId: string, early = false) =>
+      request(`/jobs/${jobId}/start-navigation${early ? '?early=true' : ''}`, { method: 'POST' }),
 
     /** @deprecated superseded by the OTP-gated inspection flow below. */
     markStarted: async (jobId: string, lat: number, lng: number) =>
@@ -1976,8 +1977,8 @@ export const SkoFyApi = {
       request(`/jobs/${jobId}/inspection/end-code`, { method: 'POST', body: JSON.stringify({ code }) }),
 
     /** "I'm here" — at the job, checked against its location (§3). */
-    markArrived: async (jobId: string, lat: number, lng: number): Promise<{ arrived_at: string; can_report_absent_at: string | null }> =>
-      request(`/jobs/${jobId}/arrived`, { method: 'POST', body: JSON.stringify({ lat, lng }) }),
+    markArrived: async (jobId: string, lat: number, lng: number, early = false): Promise<{ arrived_at: string; can_report_absent_at: string | null }> =>
+      request(`/jobs/${jobId}/arrived${early ? '?early=true' : ''}`, { method: 'POST', body: JSON.stringify({ lat, lng }) }),
 
     // ── Priced up front: check-in, hand-over and updates (phase 4) ───────
 
