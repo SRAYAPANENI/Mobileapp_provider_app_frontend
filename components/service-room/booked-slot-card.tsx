@@ -134,7 +134,9 @@ export function BookedSlotCard({ jobId, startsAt, opensAt, nobodyHome, early, on
       <DateTimePickerModal
         isVisible={picking}
         mode="datetime"
-        date={new Date(Math.max(Date.now() + 30 * 60 * 1000, Math.min(startsAt - 60 * 60 * 1000, Date.now() + 3 * 3600 * 1000)))}
+        // Inside the range the picker allows, or it shows a time it won't take.
+        date={new Date(Math.min(startsAt - LEAST_EARLIER_MS,
+          Math.max(Date.now() + 30 * 60 * 1000, Math.min(startsAt - 60 * 60 * 1000, Date.now() + 3 * 3600 * 1000))))}
         minimumDate={new Date()}
         maximumDate={new Date(startsAt - LEAST_EARLIER_MS)}
         minuteInterval={15}
