@@ -40,7 +40,10 @@ import {
   Repeat as RepeatIcon,
   Lock,
   UserPlus,
+  List as ListIcon,
+  CalendarDays,
 } from 'lucide-react-native';
+import { BookedCalendar } from '@/components/booked-calendar';
 import { PriceTag } from '@/components/price-tag';
 import * as SecureStore from 'expo-secure-store';
 import { SkillFilterBar, type MySkill, type SkillRef } from '@/components/skill-filter-bar';
@@ -639,7 +642,9 @@ export default function DashboardScreen() {
         // Done for a business (docs/BUSINESS_PROVIDERS_DESIGN.md) — shown on the job.
         businessName: j.business_name ?? null,
         description: j.description,
-        jobType: j.urgency === 'HIGH' || j.urgency === 'EMERGENCY' ? 'Urgent' : 'Normal',
+        // Same as mapInbound: a booked slot (LOW) stays one once hired — it
+        // used to become "Normal" here, so Booked Slots was always empty.
+        jobType: j.urgency === 'HIGH' || j.urgency === 'EMERGENCY' ? 'Urgent' : j.urgency === 'LOW' ? 'Book Slot' : 'Normal',
         status: j.job_status ?? 'ACCEPTED',
         isOngoing: true,
         latitude: j.lat ?? null,
@@ -759,6 +764,8 @@ export default function DashboardScreen() {
 
   const appAlert = useAppAlert();
   const [activeTab, setActiveTab] = useState(0); // 0: All, 1: Ongoing, 2: Booked, 3: Applied
+  // Booked Slots as the usual list, or as a month with each day's bookings.
+  const [bookedView, setBookedView] = useState<'list' | 'calendar'>('list');
   // All Jobs narrowed to one skill (null = every job), remembered between visits.
   const SKILL_FILTER_KEY = 'dodorez_jobs_skill_filter';
   // Skills "New job" alerts are limited to ([] = all), and its sheet.
@@ -1748,6 +1755,25 @@ const filteredJobs = jobs.filter((job) => {
             />
           </View>
         )}
+        {!teamMode && activeTab === 2 && (
+          <View style={styles.viewSwitch} accessibilityRole="tablist">
+            {([['list', 'List', ListIcon], ['calendar', 'Calendar', CalendarDays]] as const).map(([key, label, Icon]) => {
+              const on = bookedView === key;
+              return (
+                <TouchableOpacity
+                  key={key}
+                  onPress={() => setBookedView(key)}
+                  style={[styles.viewSwitchBtn, on && styles.viewSwitchBtnOn]}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: on }}
+                >
+                  <Icon size={14} color={on ? '#111827' : '#9CA3AF'} />
+                  <ThemedText style={[styles.viewSwitchText, on && styles.viewSwitchTextOn]}>{label}</ThemedText>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
         <JobAlertsSheet
           visible={alertsSheetOpen}
           mySkills={mySkills}
@@ -1804,6 +1830,20 @@ const filteredJobs = jobs.filter((job) => {
               </View>
             ))}
           </View>
+        ) : activeTab === 2 && bookedView === 'calendar' ? (
+          <BookedCalendar
+            jobs={filteredJobs}
+            colors={themeColors}
+            dark={colorScheme === 'dark'}
+            renderJob={(job, i) => (
+              <JobFeedCard
+                job={job} index={i} userCoords={userCoords} activeJobId={activeJobId}
+                hasSkills={mySkills.length > 0} verifiedSkillNames={verifiedSkillNames} themeColors={themeColors}
+                acceptButtonStyle={acceptButtonStyle} urgentBadgeStyle={urgentBadgeStyle}
+                isTeamJob={false} onManage={onManageCard} onApply={onApplyCard}
+              />
+            )}
+          />
         ) : filteredJobs.length === 0 && feedHasMore ? (
           // Older pages are still being read for this tab: not "empty" yet.
           <ActivityIndicator color="#FFCE48" style={{ paddingVertical: 40 }} />
@@ -2130,6 +2170,19 @@ const styles = StyleSheet.create({
   tabCountBadgeActive: { backgroundColor: '#FFCE48' },
   tabCountText: { fontSize: 10, fontFamily: Fonts.poppinsBold, color: '#6B7280' },
   tabCountTextActive: { color: '#111827' },
+  viewSwitch: {
+    flexDirection: 'row', alignSelf: 'flex-end', backgroundColor: '#F3F4F6',
+    borderRadius: 10, padding: 3, gap: 2, marginBottom: 8,
+  },
+  viewSwitchBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8,
+  },
+  viewSwitchBtnOn: {
+    backgroundColor: '#FFFFFF', shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 3,
+    shadowOffset: { width: 0, height: 1 }, elevation: 1,
+  },
+  viewSwitchText: { fontSize: 12, lineHeight: 16, fontFamily: Fonts.poppins, color: '#9CA3AF' },
+  viewSwitchTextOn: { fontFamily: Fonts.poppinsBold, color: '#111827' },
   jobsList: {
     flex: 1,
   },
