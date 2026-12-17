@@ -61,6 +61,9 @@ export function LabourHelper({ partsTotal, onUse }: Props) {
         />
         <Text style={s.rate}>× ${rate}/hr</Text>
       </View>
+      {labour === 0 && (
+        <Text style={s.hint}>Optional — enter hours to work out the price from your rate.</Text>
+      )}
       {labour > 0 && (
         <TouchableOpacity style={s.use} onPress={() => onUse(total.toFixed(2))}>
           <Text style={s.useText}>
@@ -80,6 +83,7 @@ const s = StyleSheet.create({
     width: 72, borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6,
     fontSize: 14, fontFamily: Fonts.poppinsSemiBold, color: '#111827', backgroundColor: '#fff', textAlign: 'center',
   },
+  hint: { fontSize: 11.5, lineHeight: 16, fontFamily: Fonts.poppins, color: '#92400E' },
   rate: { fontSize: 13, lineHeight: 18, fontFamily: Fonts.poppins, color: '#374151' },
   use: { paddingVertical: 9, paddingHorizontal: 12, borderRadius: 10, backgroundColor: '#FFCE48', alignItems: 'center' },
   useText: { fontSize: 13, lineHeight: 18, fontFamily: Fonts.poppinsBold, color: '#111827' },

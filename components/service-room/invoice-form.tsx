@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
-import { Timer } from 'lucide-react-native';
+import { Timer, X } from 'lucide-react-native';
 import { AgentOrb } from '@/components/agent/agent-orb';
 import { Countdown } from '@/components/agent/countdown';
 import { Fonts } from '@/constants/theme';
@@ -32,12 +32,16 @@ type Line = { name: string; quantity: string; unit_cost: string };
 const QUOTE_WAIT_MS = 5_000;
 const QUOTE_WAIT_TRIES = 12;
 
-const WORDS: Record<InvoiceKind, { line: string; add: string; notes: string }> = {
-  remote: { line: 'Material', add: '+ Add Material', notes: 'What did you do? (optional)' },
+// Every box keeps a label above it: a placeholder alone vanishes once the box is
+// filled (by them or by Rez), and "2 · 0.1 · 180" then explains nothing.
+const WORDS: Record<InvoiceKind, { section: string; line: string; add: string; notes: string; notesHint: string }> = {
+  remote: { section: 'Parts & materials', line: 'e.g. Cable', add: '+ Add a part', notes: 'Note to the customer', notesHint: 'What did you do? (optional)' },
   // The inspection report already says what was found: here, the price.
-  inspected: { line: 'Material', add: '+ Add Material', notes: 'What does this price cover? (optional)' },
-  pickup: { line: 'Item', add: '+ Add Item', notes: 'What did you do? (optional)' },
+  inspected: { section: 'Parts & materials', line: 'e.g. Mounting bracket', add: '+ Add a part', notes: 'Note to the customer', notesHint: 'What does this price cover? (optional)' },
+  pickup: { section: 'Items', line: 'e.g. Groceries', add: '+ Add an item', notes: 'Note to the customer', notesHint: 'What did you do? (optional)' },
 };
+
+const money = (n: number) => `$${n.toFixed(2)}`;
 
 export function InvoiceForm({ jobId, kind, buyingForCustomer = false, onSent }: {
   jobId: string;
@@ -75,7 +79,7 @@ export function InvoiceForm({ jobId, kind, buyingForCustomer = false, onSent }: 
       setRez(q);
       setAmount((a) => a || String(q.amount));
       setNotes((n) => n || q.notes || '');
-      setLines((l) => (l.length ? l : q.materials.map((m) => ({ name: m.name, quantity: String(m.quantity), unit_cost: String(m.unit_cost) }))));
+      setLines((l) => (l.length ? l : q.materials.map((m) => ({ name: m.name, quantity: String(m.quantity), unit_cost: Number(m.unit_cost).toFixed(2) }))));
     }).catch(() => {});
     void read();
     const off = onRezQuote((id) => { if (id === jobId) void read(); });
@@ -128,6 +132,10 @@ export function InvoiceForm({ jobId, kind, buyingForCustomer = false, onSent }: 
   const partsTotal = lines.reduce((sum, m) => sum + (parseFloat(m.quantity) || 0) * (parseFloat(m.unit_cost) || 0), 0);
   const setLine = (idx: number, key: keyof Line, value: string) =>
     setLines((prev) => prev.map((m, i) => (i === idx ? { ...m, [key]: value } : m)));
+  const removeLine = (idx: number) => setLines((prev) => prev.filter((_, i) => i !== idx));
+  // How the price splits: what's left after the parts is their work.
+  const price = parseFloat(amount) || 0;
+  const workPart = Math.round((price - partsTotal) * 100) / 100;
 
   const send = async () => {
     const value = parseFloat(amount);
@@ -177,61 +185,110 @@ export function InvoiceForm({ jobId, kind, buyingForCustomer = false, onSent }: 
           )}
         </View>
       )}
-      {withLines && lines.map((m, idx) => (
-        <View key={idx} style={s.row}>
-          <TextInput
-            style={[s.input, { flex: 2 }]}
-            placeholder={words.line}
-            placeholderTextColor="#9CA3AF"
-            value={m.name}
-            onChangeText={(v) => setLine(idx, 'name', v)}
-          />
-          <TextInput
-            style={[s.input, { flex: 1 }]}
-            placeholder="Qty"
-            placeholderTextColor="#9CA3AF"
-            keyboardType="numeric"
-            value={m.quantity}
-            onChangeText={(v) => setLine(idx, 'quantity', v)}
-          />
-          <TextInput
-            style={[s.input, { flex: 1 }]}
-            placeholder="$/ea"
-            placeholderTextColor="#9CA3AF"
-            keyboardType="numeric"
-            value={m.unit_cost}
-            onChangeText={(v) => setLine(idx, 'unit_cost', v)}
-          />
-        </View>
-      ))}
       {withLines && (
-        <TouchableOpacity style={s.addRowBtn} onPress={() => setLines((prev) => [...prev, { name: '', quantity: '', unit_cost: '' }])}>
-          <ThemedText style={s.addRowBtnText}>{words.add}</ThemedText>
-        </TouchableOpacity>
+        <>
+          <ThemedText style={f.label}>{words.section}</ThemedText>
+          {lines.length > 0 && (
+            <View style={f.cols}>
+              <ThemedText style={[f.col, { flex: 2 }]}>Name</ThemedText>
+              <ThemedText style={[f.col, { flex: 0.8, textAlign: 'center', paddingLeft: 0 }]}>Qty</ThemedText>
+              <ThemedText style={[f.col, { flex: 1.1 }]}>Price each</ThemedText>
+              <View style={f.removeSpace} />
+            </View>
+          )}
+          {lines.map((m, idx) => {
+            const each = (parseFloat(m.quantity) || 0) * (parseFloat(m.unit_cost) || 0);
+            return (
+              <View key={idx} style={f.line}>
+                <View style={s.row}>
+                  <TextInput
+                    style={[s.input, f.cell, { flex: 2 }]}
+                    placeholder={words.line}
+                    placeholderTextColor="#9CA3AF"
+                    value={m.name}
+                    onChangeText={(v) => setLine(idx, 'name', v)}
+                    accessibilityLabel={`Part ${idx + 1} name`}
+                  />
+                  <TextInput
+                    style={[s.input, f.cell, { flex: 0.8, textAlign: 'center' }]}
+                    placeholder="1"
+                    placeholderTextColor="#9CA3AF"
+                    keyboardType="numeric"
+                    value={m.quantity}
+                    onChangeText={(v) => setLine(idx, 'quantity', v)}
+                    accessibilityLabel={`Part ${idx + 1} quantity`}
+                  />
+                  <View style={[s.input, f.cell, f.moneyBox, { flex: 1.1 }]}>
+                    <ThemedText style={f.dollar}>$</ThemedText>
+                    <TextInput
+                      style={f.moneyInput}
+                      placeholder="0.00"
+                      placeholderTextColor="#9CA3AF"
+                      keyboardType="decimal-pad"
+                      value={m.unit_cost}
+                      onChangeText={(v) => setLine(idx, 'unit_cost', v)}
+                      accessibilityLabel={`Part ${idx + 1} price each`}
+                    />
+                  </View>
+                  <TouchableOpacity style={f.remove} onPress={() => removeLine(idx)} accessibilityRole="button" accessibilityLabel={`Remove part ${idx + 1}`} hitSlop={8}>
+                    <X size={16} color="#9CA3AF" />
+                  </TouchableOpacity>
+                </View>
+                {each > 0 && (
+                  <ThemedText style={f.lineTotal}>{m.quantity || 0} × {money(parseFloat(m.unit_cost) || 0)} = {money(each)}</ThemedText>
+                )}
+              </View>
+            );
+          })}
+          {partsTotal > 0 && (
+            <View style={f.partsTotal}>
+              <ThemedText style={f.partsTotalLabel}>Parts total</ThemedText>
+              <ThemedText style={f.partsTotalValue}>{money(partsTotal)}</ThemedText>
+            </View>
+          )}
+          <TouchableOpacity style={s.addRowBtn} onPress={() => setLines((prev) => [...prev, { name: '', quantity: '', unit_cost: '' }])}>
+            <ThemedText style={s.addRowBtnText}>{words.add}</ThemedText>
+          </TouchableOpacity>
+        </>
       )}
       {/* Labour by the hour — for work, not a trip's delivery charge. */}
       {kind !== 'pickup' && <LabourHelper partsTotal={partsTotal} onUse={setAmount} />}
-      <TextInput
-        style={[s.input, s.inputBig]}
-        placeholder={buyingForCustomer ? 'Delivery charge ($)' : 'Invoice amount ($)'}
-        placeholderTextColor="#9CA3AF"
-        keyboardType="numeric"
-        value={amount}
-        onChangeText={setAmount}
-      />
+      <ThemedText style={f.label}>{buyingForCustomer ? 'Your delivery charge' : 'Total price to the customer'}</ThemedText>
+      <View style={[s.input, f.moneyBox, f.priceBox]}>
+        <ThemedText style={[f.dollar, f.priceDollar]}>$</ThemedText>
+        <TextInput
+          style={[f.moneyInput, f.priceInput]}
+          placeholder="0.00"
+          placeholderTextColor="#9CA3AF"
+          keyboardType="decimal-pad"
+          value={amount}
+          onChangeText={setAmount}
+          accessibilityLabel={buyingForCustomer ? 'Delivery charge' : 'Total price'}
+        />
+      </View>
+      {withLines && price > 0 && partsTotal > 0 && (
+        <ThemedText style={[f.split, workPart < 0 && f.splitWarn]}>
+          {workPart >= 0
+            ? `Parts ${money(partsTotal)} + your work ${money(workPart)}`
+            : `This is less than the parts listed (${money(partsTotal)}).`}
+        </ThemedText>
+      )}
       <KeepPreview
         jobId={jobId}
-        amount={parseFloat(amount) || 0}
+        amount={price}
         partsTotal={partsTotal}
         depositPercent={depositPercent}
         onDepositChange={setDepositPercent}
       />
+      <ThemedText style={f.label}>{words.notes}</ThemedText>
       <TextInput
-        style={s.input}
-        placeholder={words.notes}
+        style={[s.input, f.notes]}
+        placeholder={words.notesHint}
         placeholderTextColor="#9CA3AF"
         value={notes}
         onChangeText={setNotes}
+        multiline
+        textAlignVertical="top"
       />
       <TouchableOpacity style={[s.primaryBtn, sending && { opacity: 0.7 }]} onPress={send} disabled={sending}>
         <ThemedText style={s.primaryBtnText}>{sending ? 'Sending…' : 'Send Invoice'}</ThemedText>
@@ -239,6 +296,30 @@ export function InvoiceForm({ jobId, kind, buyingForCustomer = false, onSent }: 
     </View>
   );
 }
+
+const f = StyleSheet.create({
+  label: { fontSize: 11.5, lineHeight: 16, fontFamily: Fonts.poppinsBold, color: '#6B7280', letterSpacing: 0.6, textTransform: 'uppercase', marginBottom: 6, marginTop: 4 },
+  // Lined up with the boxes below: the same flex and gap, the text at their padding.
+  cols: { flexDirection: 'row', gap: 6, marginBottom: 4 },
+  col: { fontSize: 11, lineHeight: 15, fontFamily: Fonts.poppinsSemiBold, color: '#9CA3AF', paddingLeft: 10 },
+  removeSpace: { width: 24 },
+  line: { marginBottom: 4 },
+  cell: { marginBottom: 0, paddingHorizontal: 10 },
+  moneyBox: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  dollar: { fontSize: 14, lineHeight: 20, fontFamily: Fonts.poppinsSemiBold, color: '#6B7280' },
+  moneyInput: { flex: 1, height: '100%', fontSize: 14, color: '#111827', padding: 0 },
+  remove: { width: 24, alignItems: 'center', justifyContent: 'center' },
+  lineTotal: { fontSize: 11.5, lineHeight: 16, fontFamily: Fonts.poppins, color: '#6B7280', textAlign: 'right', marginTop: 2, marginRight: 30 },
+  partsTotal: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 4, paddingVertical: 6, marginBottom: 8, borderTopWidth: 1, borderTopColor: '#F3F4F6' },
+  partsTotalLabel: { fontSize: 13, lineHeight: 18, fontFamily: Fonts.poppinsSemiBold, color: '#374151' },
+  partsTotalValue: { fontSize: 13, lineHeight: 18, fontFamily: Fonts.poppinsBold, color: '#111827' },
+  priceBox: { height: 56, marginBottom: 6 },
+  priceDollar: { fontSize: 18, lineHeight: 24, color: '#111827' },
+  priceInput: { fontSize: 18, fontFamily: Fonts.poppinsBold },
+  split: { fontSize: 12, lineHeight: 17, fontFamily: Fonts.poppinsMedium, color: '#374151', marginBottom: 10, paddingHorizontal: 4 },
+  splitWarn: { color: '#B45309' },
+  notes: { height: undefined, minHeight: 84, paddingTop: 12, paddingBottom: 12, lineHeight: 20 },
+});
 
 const r = StyleSheet.create({
   box: { padding: 12, borderRadius: 14, backgroundColor: '#FFFBEB', borderWidth: 1, borderColor: '#FDE68A', gap: 6, marginBottom: 10 },
