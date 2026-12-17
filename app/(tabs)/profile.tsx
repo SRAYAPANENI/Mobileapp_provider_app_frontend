@@ -67,7 +67,6 @@ import {
   Truck,
   Building2,
 } from 'lucide-react-native';
-import DateTimePickerModal from 'react-native-modal-datetime-picker';
 import { Colors, Fonts } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { router, useLocalSearchParams } from 'expo-router';

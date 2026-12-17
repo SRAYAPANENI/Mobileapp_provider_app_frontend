@@ -1,7 +1,7 @@
 import { CalendarClock, Hourglass } from 'lucide-react-native';
 import React, { useState } from 'react';
 import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from 'react-native';
-import DateTimePickerModal from 'react-native-modal-datetime-picker';
+import { EarlierTimeSheet } from '@/components/earlier-time-sheet';
 import { showDialog } from '@/components/alert-host';
 import { ThemedText } from '@/components/themed-text';
 import { Fonts } from '@/constants/theme';
@@ -131,17 +131,12 @@ export function BookedSlotCard({ jobId, startsAt, opensAt, nobodyHome, early, on
         </TouchableOpacity>
       ) : null}
 
-      <DateTimePickerModal
-        isVisible={picking}
-        mode="datetime"
-        // Inside the range the picker allows, or it shows a time it won't take.
-        date={new Date(Math.min(startsAt - LEAST_EARLIER_MS,
-          Math.max(Date.now() + 30 * 60 * 1000, Math.min(startsAt - 60 * 60 * 1000, Date.now() + 3 * 3600 * 1000))))}
-        minimumDate={new Date()}
-        maximumDate={new Date(startsAt - LEAST_EARLIER_MS)}
-        minuteInterval={15}
-        onConfirm={ask}
-        onCancel={() => setPicking(false)}
+      <EarlierTimeSheet
+        visible={picking}
+        bookedAt={startsAt}
+        otherName="the customer"
+        onClose={() => setPicking(false)}
+        onPick={ask}
       />
     </View>
   );
