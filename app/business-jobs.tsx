@@ -263,7 +263,8 @@ export default function BusinessJobsScreen() {
 
       {givingUp && (
         <CancelJobSheet jobId={givingUp.job_id} visible title="Give up this job"
-          subtitle="The customer is told why and gets their money back where it’s due. It counts for your business, not for you or your team member; too many in 30 days pause it from new jobs."
+          subtitle="The customer is told why and gets their money back where it’s due. It counts for your business, not for you or your team member."
+          recordNote="Too many in 30 days pause your business from new jobs."
           onClose={() => setGivingUp(null)}
           onCancelled={() => {
             setGivingUp(null);

@@ -15,7 +15,7 @@ import { REZ_PUSH_TYPES, handleRezPress, syncRezBoard } from './rezBoard';
 import { isScreenInFront, openScreen } from './openScreens';
 import { AppLock } from './appLock';
 import { stopAppConfigSocket } from './app-config-socket';
-import { jobsChanged } from './queries/invalidate';
+import { jobsChanged, pauseChanged } from './queries/invalidate';
 
 // Android-only native module (see CallStyleModule.kt/CallActionModule.kt) that
 // shows the incoming-call notification using NotificationCompat.CallStyle —
@@ -666,6 +666,8 @@ async function showChatMessageNotification(jobId: string, title: string, body: s
 const DASHBOARD_JOB_UPDATES = new Set([
   // Dodorez lifted your pause from new jobs: they show on the dashboard again.
   'pause_lifted',
+  // Paused from new jobs: the dashboard's banner says until when, and why.
+  'provider_paused',
   // Not chosen, or the job closed unfilled: Applied reads "Not selected"
   // (skofy-backend app/domain/application_notices.py).
   'application_closed',
@@ -1635,6 +1637,8 @@ let pushCleanup: Promise<void> | null = null;
  * "applications_changed" (the customer turned them down): nothing to show —
  * the list itself now says "Not selected". */
 function refreshJobLists(data: Record<string, unknown> | undefined): boolean {
+  // Their pause began or was lifted: the dashboard's banner follows at once.
+  if (data?.type === 'provider_paused' || data?.type === 'pause_lifted') pauseChanged();
   if (!data?.job_id) return false;
   jobsChanged();
   return data.type === 'applications_changed';

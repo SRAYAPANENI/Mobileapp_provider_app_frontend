@@ -26,6 +26,12 @@ export function jobsChanged() {
   queryClient.invalidateQueries({ queryKey: qk.jobs.all });
 }
 
+/** Their pause from new jobs may have begun, grown or ended: the profile
+ * carries it (paused_until), and the dashboard's banner reads it from there. */
+export function pauseChanged() {
+  queryClient.invalidateQueries({ queryKey: qk.provider.profile });
+}
+
 export function afterWrite(endpoint: string, method: string | undefined) {
   if (!method || method.toUpperCase() === 'GET') return;
   const path = endpoint.split('?')[0];

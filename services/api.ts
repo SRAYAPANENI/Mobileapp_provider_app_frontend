@@ -1171,6 +1171,16 @@ export interface ProviderHandsOff extends AgentHandsOff {
   suggested: { quote_min: number; quote_max: number; from: string } | null;
 }
 
+/** GET /jobs/{id}/provider-cancel-preview. */
+export interface ProviderCancelPreview {
+  counts: boolean;
+  /** It would pause them from new jobs (or make their pause longer). */
+  pauses: boolean;
+  count: number | null;
+  limit: number | null;
+  text: string;
+}
+
 export interface AgentQuoteDraft {
   amount: number;
   materials: { name: string; quantity: number; unit_cost: number }[];
@@ -2112,6 +2122,10 @@ export const SkoFyApi = {
         method: 'POST',
         body: JSON.stringify({ reason }),
       }),
+
+    /** What backing out now would do to their record — shown before they confirm. */
+    providerCancelPreview: async (jobId: string): Promise<ProviderCancelPreview> =>
+      request(`/jobs/${jobId}/provider-cancel-preview`),
 
     cancelJob: async (jobId: string, reason: string) =>
       request(`/jobs/${jobId}/provider-cancel`, {

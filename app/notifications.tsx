@@ -21,6 +21,7 @@ import {
   FileText,
   MessageSquare,
   Phone,
+  PauseCircle,
   PlayCircle,
   Bot,
   Star,
@@ -85,6 +86,8 @@ function getTypeStyles(type: string) {
       return { icon: DollarSign, color: '#10B981', bg: '#ECFDF5' };
     case 'terms_updated':
       return { icon: FileText, color: '#111827', bg: '#F3F4F6' };
+    case 'provider_paused':
+      return { icon: PauseCircle, color: '#B91C1C', bg: '#FEF2F2' };
     case 'pause_lifted':
       return { icon: PlayCircle, color: '#10B981', bg: '#ECFDF5' };
     default:
@@ -165,10 +168,10 @@ export default function NotificationsScreen() {
       router.push('/terms' as any);
       return;
     }
-    // Dodorez lifted their pause: the dashboard, where new jobs show again.
+    // Paused, or the pause lifted: the dashboard, with the banner or new jobs.
     // dismissTo, here and below: back to the dashboard that's open under this
     // list — push() built a second whole dashboard over it each tap.
-    if (item.notif_type === 'pause_lifted') {
+    if (item.notif_type === 'pause_lifted' || item.notif_type === 'provider_paused') {
       router.dismissTo('/(tabs)' as any);
       return;
     }
