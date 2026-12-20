@@ -130,6 +130,7 @@
       "@livekit/react-native-expo-plugin",
       ["react-native-share", { "ios": [], "android": [] }],
       "expo-asset",
+      "./plugins/with-pod-deployment-target-floor.js",
       "./plugins/with-ios-scene-lifecycle.js"
     ],
     "experiments": {
