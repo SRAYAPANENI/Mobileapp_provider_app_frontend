@@ -2,13 +2,17 @@
  * Booked Slots as a month: the days with a booking marked, and the chosen
  * day's bookings listed under it — each one the same card as the list, so a
  * tap opens the job as it always does. The list view stays as it is; this is
- * the other way to look at the same jobs.
+ * the other way to look at the same jobs — and back through the ones that are
+ * over, done, cancelled or given up, read a month at a time.
  */
 import React, { useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Calendar } from 'react-native-calendars';
 import { CalendarDays } from 'lucide-react-native';
+import { BookedHistoryCard } from '@/components/booked-history-card';
 import { ThemedText } from '@/components/themed-text';
+import { useBookedHistory } from '@/services/queries/jobs';
+import type { BookedHistoryItem } from '@/services/api';
 import { Fonts } from '@/constants/theme';
 
 const BRAND = '#FFCE48';
@@ -50,14 +54,36 @@ export function BookedCalendar<T extends Booked>({ jobs, renderJob, colors, dark
   const selected = picked ?? firstDay(days, today);
   const onDay = byDay.get(selected) ?? [];
 
+  // The month on screen, and the chosen day's: swiping on keeps the day listed.
+  const [month, setMonth] = useState(selected.slice(0, 7));
+  const shown = useBookedHistory(month);
+  const chosen = useBookedHistory(selected.slice(0, 7));
+  const past = useMemo(() => {
+    const live = new Set(jobs.map(j => j.id));
+    const map = new Map<string, Map<string, BookedHistoryItem>>();
+    for (const item of [...(shown.data ?? []), ...(chosen.data ?? [])]) {
+      if (live.has(item.job_id)) continue;
+      const day = localDay(new Date(item.scheduled_at).getTime());
+      if (!map.has(day)) map.set(day, new Map());
+      map.get(day)!.set(item.job_id, item);
+    }
+    return map;
+  }, [jobs, shown.data, chosen.data]);
+  const pastOnDay = [...(past.get(selected)?.values() ?? [])]
+    .sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at));
+  const total = onDay.length + pastOnDay.length;
+  const reading = chosen.isPending;
+  const failed = chosen.isError && !chosen.data ? chosen : shown.isError && !shown.data ? shown : null;
+
   const marked = useMemo(() => {
     const out: Record<string, any> = {};
+    for (const day of past.keys()) out[day] = { marked: true, dotColor: '#9CA3AF' };
     for (const day of days) {
       out[day] = { marked: true, dotColor: day < today ? '#9CA3AF' : '#10B981' };
     }
     out[selected] = { ...(out[selected] ?? {}), selected: true, selectedColor: BRAND, selectedTextColor: '#000' };
     return out;
-  }, [days, selected, today]);
+  }, [days, past, selected, today]);
 
   const title = new Date(`${selected}T12:00:00`).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
 
@@ -69,7 +95,8 @@ export function BookedCalendar<T extends Booked>({ jobs, renderJob, colors, dark
           key={dark ? 'dark' : 'light'}
           current={selected}
           markedDates={marked}
-          onDayPress={(day: { dateString: string }) => setPicked(day.dateString)}
+          onDayPress={(day: { dateString: string }) => { setPicked(day.dateString); setMonth(day.dateString.slice(0, 7)); }}
+          onMonthChange={(m: { dateString: string }) => setMonth(m.dateString.slice(0, 7))}
           enableSwipeMonths
           theme={{
             calendarBackground: colors.card,
@@ -91,19 +118,31 @@ export function BookedCalendar<T extends Booked>({ jobs, renderJob, colors, dark
       <View style={styles.dayHeader}>
         <ThemedText style={[styles.dayTitle, { color: colors.text }]}>{title}</ThemedText>
         <ThemedText style={[styles.dayCount, { color: colors.textSecondary }]}>
-          {onDay.length === 0 ? 'Nothing booked' : onDay.length === 1 ? '1 booking' : `${onDay.length} bookings`}
+          {total > 0 ? (total === 1 ? '1 booking' : `${total} bookings`) : reading || failed ? '' : 'Nothing booked'}
         </ThemedText>
       </View>
 
-      {onDay.length === 0 ? (
+      {failed && (
+        <TouchableOpacity style={styles.empty} onPress={() => { void failed.refetch(); }} accessibilityRole="button">
+          <ThemedText style={[styles.emptyText, { color: colors.textSecondary }]}>
+            Couldn’t load your past bookings. Tap to try again.
+          </ThemedText>
+        </TouchableOpacity>
+      )}
+      {total === 0 && reading ? (
+        <View style={styles.empty}><ActivityIndicator color={BRAND} /></View>
+      ) : total === 0 ? failed ? null : (
         <View style={styles.empty}>
           <CalendarDays size={22} color={colors.textMuted} />
           <ThemedText style={[styles.emptyText, { color: colors.textMuted }]}>
-            {days.length === 0 ? 'No booked slots yet.' : 'Pick a marked day to see its bookings.'}
+            {days.length === 0 && past.size === 0 ? 'No bookings this month. Swipe back to see earlier ones.' : 'Pick a marked day to see its bookings.'}
           </ThemedText>
         </View>
       ) : (
-        onDay.map((job, i) => <React.Fragment key={job.id}>{renderJob(job, i)}</React.Fragment>)
+        <>
+          {onDay.map((job, i) => <React.Fragment key={job.id}>{renderJob(job, i)}</React.Fragment>)}
+          {pastOnDay.map(item => <BookedHistoryCard key={item.job_id} item={item} colors={colors} />)}
+        </>
       )}
     </View>
   );

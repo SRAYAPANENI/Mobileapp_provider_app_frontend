@@ -1103,10 +1103,11 @@ export default function JobDetailsScreen() {
           const stillOpen = !job.isOngoing && !job.isClosed && !job.isLockedByOther && !!job.myApplicationId;
           const isWithdrawn = stillOpen && job.myApplicationStatus === 'WITHDRAWN';
           const isRejected = stillOpen && job.myApplicationStatus === 'REJECTED';
-          const isApplied = stillOpen && !isWithdrawn && !isRejected;
+          const isApplied = stillOpen && !isWithdrawn && !isRejected && job.status !== 'COMPLETED';
           const isLocked = !job.isOngoing && !job.isClosed && job.isLockedByOther;
           const isConflictLocked = !job.isOngoing && !job.isClosed && !job.isLockedByOther && !job.myApplicationId && feasibility?.status === 'NOT_FEASIBLE';
-          const isFinal = isWithdrawn || isRejected;
+          const isDone = job.status === 'COMPLETED' && job.myApplicationStatus === 'HIRED';
+          const isFinal = isWithdrawn || isRejected || isDone;
           const busy = isAcceptingDirect || isApplying;
           const disabled = job.isOngoing ? false : (isApplied || isFinal || isLocked || isConflictLocked || job.isClosed || busy);
           return (
@@ -1206,6 +1207,7 @@ export default function JobDetailsScreen() {
                   {isAcceptingDirect ? 'Accepting…' :
                     isApplying ? 'Applying…' :
                     job.isOngoing ? 'Enter Service Room' :
+                    isDone ? 'Completed' :
                     isApplied ? 'Applied ✓' :
                     isWithdrawn ? (teamJob ? 'You withdrew' : 'Withdrawn') :
                     isRejected ? (teamJob ? 'You weren’t selected' : 'Not Selected') :

@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
-import { SkoFyApi } from '@/services/api';
+import { type BookedHistoryItem, SkoFyApi } from '@/services/api';
 import { qk } from './keys';
 
 // The provider's jobs: active, finished, and those still to rate.
@@ -76,6 +76,18 @@ export function useInboundSkillCounts(pollMs: number | false, refetchOnFocus: bo
 
 export function useJobHistory<T = any>() {
   return useQuery({ queryKey: qk.jobs.history, queryFn: async () => asList<T>(await SkoFyApi.jobs.getHistory()) });
+}
+
+/** A month's ('2026-11') bookings that are over — by the phone's own clock,
+ * with the week either side the calendar also shows. */
+export function useBookedHistory(month: string) {
+  return useQuery({
+    queryKey: qk.jobs.bookedHistory(month),
+    queryFn: async () => {
+      const [y, m] = month.split('-').map(Number);
+      return asList<BookedHistoryItem>(await SkoFyApi.jobs.getBookedHistory(new Date(y, m - 1, -6), new Date(y, m, 8)));
+    },
+  });
 }
 
 /** Finished jobs whose customer still needs a rating: job id → customer name. */

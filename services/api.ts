@@ -1172,6 +1172,21 @@ export interface ProviderHandsOff extends AgentHandsOff {
 }
 
 /** GET /jobs/{id}/provider-cancel-preview. */
+/** A booking that's over (skofy-backend BookedHistoryItem). RELEASED: they
+ * were booked, then it stopped being theirs. */
+export interface BookedHistoryItem {
+  job_id: string;
+  title: string;
+  outcome: 'COMPLETED' | 'CANCELLED' | 'DISPUTED' | 'EXPIRED' | 'RELEASED';
+  scheduled_at: string;
+  ends_at: string | null;
+  customer_name: string | null;
+  business_name: string | null;
+  final_amount: number | null;
+  note: string | null;
+  overall_rating: number | null;
+}
+
 export interface ProviderCancelPreview {
   counts: boolean;
   /** It would pause them from new jobs (or make their pause longer). */
@@ -1853,6 +1868,10 @@ export const SkoFyApi = {
      * place's name to search for. services/location-link.ts uses it. */
     resolveLocationLink: async (link: string): Promise<{ lat: number | null; lng: number | null; query: string | null; name?: string | null }> =>
       request('/jobs/pickup-location-link', { method: 'POST', body: JSON.stringify({ link }) }),
+
+    /** Bookings from `start` until `end` that are over, however each ended. */
+    getBookedHistory: async (start: Date, end: Date): Promise<BookedHistoryItem[]> =>
+      request(`/jobs/booked-history?start=${encodeURIComponent(start.toISOString())}&end=${encodeURIComponent(end.toISOString())}`),
 
     getHistory: async (page = 1) =>
       request(`/jobs/history?page=${page}`),
