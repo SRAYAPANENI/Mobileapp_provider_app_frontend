@@ -854,6 +854,33 @@ export interface TeamMember {
   /** Who started this row — you inviting them, or them asking to join
    *  (docs/BUSINESS_DISCOVERY_DESIGN.md). Only changes how it reads while INVITED. */
   requested_by: 'BUSINESS' | 'MEMBER';
+  /** What Team Rez makes of what they sent, for the owner; null when it isn't looking. */
+  rez?: RezAnswer | null;
+}
+/** Team Rez on a request to join or a member's new hours (docs/AI_PROVIDER_AGENT_DESIGN.md §12). */
+export interface RezAnswer {
+  member_id: string;
+  kind: 'JOIN' | 'HOURS';
+  fits: boolean;
+  /** What isn't met, in plain words; empty when it fits. */
+  reasons: string[];
+  /** QUEUED: it accepts at act_at unless stopped. LEFT: stopped, or it couldn't — `note` says. */
+  status: 'OPEN' | 'QUEUED' | 'LEFT';
+  act_at: string | null;
+  note: string | null;
+}
+/** Who may join and which hours are fine, as the owner set them. */
+export interface TeamHiringRules {
+  join_on: boolean; join_alone: boolean;
+  hours_on: boolean; hours_alone: boolean;
+  trades: string[];
+  /** 0: any. */
+  min_rating: number; min_jobs: number;
+  hours: WorkHours | null;
+  min_weekly_hours: number;
+  max_adds: number;
+  /** Trades the team works in, to choose from. */
+  team_trades: string[];
 }
 export interface CheckCharge {
   id: string; name: string; amount: number; free: boolean; status: 'PENDING' | 'DUE' | 'DEDUCTED' | 'WAIVED'; created_at: string;
@@ -875,6 +902,7 @@ export interface JoinRequestProfile {
   /** Each trade with how many of its skills are verified, most proven first. */
   trades: { name: string; total: number; verified: number }[];
   hours: HoursView;
+  rez?: RezAnswer | null;
 }
 /** A provider asked to join, not answered yet. */
 export const isJoinRequest = (m: TeamMember) => m.status === 'INVITED' && m.requested_by === 'MEMBER';
@@ -1245,6 +1273,8 @@ export interface TeamAgentSettings {
   is_owner: boolean;
   /** A starting quote range from the team's past jobs or jobs nearby — offered, never saved by itself. */
   suggested: { quote_min: number; quote_max: number; from: string } | null;
+  /** Missing from a server before it (§12): the section stays hidden. */
+  hiring?: TeamHiringRules;
 }
 
 /** The member on a hired team job can't any more: who Team Rez would send instead. */
@@ -2545,6 +2575,7 @@ export const SkoFyApi = {
     save: async (body: {
       enabled: boolean; wishes: string | null; reply_notes: string | null; max_km: number | null;
       min_notice_hours: number; hands_off: Omit<AgentHandsOff, 'auto_accept_direct'>;
+      hiring?: Omit<TeamHiringRules, 'team_trades'>;
     }): Promise<TeamAgentSettings> =>
       request('/businesses/me/agent', { method: 'PUT', body: JSON.stringify(body) }) as any,
     picks: async (): Promise<TeamAgentPick[]> => request('/businesses/me/agent/picks') as any,
@@ -2560,6 +2591,8 @@ export const SkoFyApi = {
       request(`/businesses/me/agent/swaps/${jobId}/accept`, { method: 'POST', body: JSON.stringify({ worker_id: workerId }) }),
     dismissSwap: async (jobId: string) => request(`/businesses/me/agent/swaps/${jobId}/dismiss`, { method: 'POST' }),
     stopSwap: async (jobId: string) => request(`/businesses/me/agent/swaps/${jobId}/stop`, { method: 'POST' }),
+    /** Team Rez won't accept this request or these hours itself: the owner answers. */
+    stopHiring: async (memberId: string) => request(`/businesses/me/agent/hiring/${memberId}/stop`, { method: 'POST' }),
   },
 
   // ── Strikes (docs/MONEY_RULES_DESIGN.md §10) ─────────────────────────────

@@ -6,6 +6,7 @@ import { SAVE_DOCK_CLEARANCE, SaveBar } from '@/components/agent/save-dock';
 import { HANDS_OFF_DEFAULT, HandsOffForm, handsOffProblem, handsOffReviewRows, recommendedHandsOff } from '@/components/agent/hands-off-settings';
 import { ReviewSheet } from '@/components/agent/review-sheet';
 import { Chip, Section, SwitchRow } from '@/components/agent/settings-parts';
+import { HiringDraft, hiringDraft, hiringProblem, hiringReviewRows, recommendedHiring, TeamHiringForm } from '@/components/agent/team-hiring-settings';
 import { TextInput } from '@/components/scaled-text';
 import { ThemedText } from '@/components/themed-text';
 import { Fonts } from '@/constants/theme';
@@ -24,10 +25,13 @@ const DISTANCES = [10, 25, 50, 80];
 const NOTICE = [0, 2, 4, 12, 24];
 const TEXT_MAX = 500;
 
-type Draft = { enabled: boolean; wishes: string; reply_notes: string; max_km: number | null; min_notice_hours: number; hands_off: AgentHandsOff };
+type Draft = { enabled: boolean; wishes: string; reply_notes: string; max_km: number | null; min_notice_hours: number; hands_off: AgentHandsOff;
+  /** Null: a server from before it. */
+  hiring: HiringDraft | null };
 const draftOf = (s: TeamAgentSettings): Draft => ({
   enabled: s.enabled, wishes: s.wishes ?? '', reply_notes: s.reply_notes ?? '', max_km: s.max_km,
   min_notice_hours: s.min_notice_hours, hands_off: { ...HANDS_OFF_DEFAULT, ...s.hands_off, auto_accept_direct: false },
+  hiring: s.hiring ? hiringDraft(s.hiring) : null,
 });
 // "Use recommended" for a team: always reviewed on a sheet before saving.
 const RECOMMENDED = { max_km: 25, min_notice_hours: 2 };
@@ -81,6 +85,7 @@ export default function TeamAgentScreen() {
       const s = await SkoFyApi.teamAgent.save({
         enabled: next.enabled, wishes: next.wishes.trim() || null, reply_notes: next.reply_notes.trim() || null,
         max_km: next.max_km, min_notice_hours: next.min_notice_hours, hands_off: hands,
+        ...(next.hiring ? { hiring: next.hiring } : {}),
       });
       setSettings(s);
       setD(draftOf(s));
@@ -133,6 +138,7 @@ export default function TeamAgentScreen() {
   const openRecommended = () => d && setRec({
     ...d, enabled: true, max_km: RECOMMENDED.max_km, min_notice_hours: RECOMMENDED.min_notice_hours,
     hands_off: settings?.hands_off_available ? recommendedHandsOff(settings.suggested, true) : { ...d.hands_off, on: false },
+    hiring: d.hiring && recommendedHiring(d.hiring, settings?.hiring?.team_trades ?? []),
   });
   const owner = !!settings?.is_owner;
 
@@ -354,6 +360,15 @@ export default function TeamAgentScreen() {
                     onChange={(hands_off) => setD({ ...d, hands_off })} />
                 </Section>
               )}
+              {d.hiring && (
+                <Section title="Building your team" hint="Checks people asking to join and members' new hours against what you say is fine.">
+                  <TeamHiringForm value={d.hiring} onChange={(hiring) => setD({ ...d, hiring })}
+                    teamTrades={settings.hiring?.team_trades ?? []} aloneAvailable={settings.hands_off_available} />
+                  {!d.enabled && (d.hiring.join_on || d.hiring.hours_on) && (
+                    <ThemedText style={s.hint}>Works while Team Rez is on for the team.</ThemedText>
+                  )}
+                </Section>
+              )}
             </View>
           )}
         </ScrollView>
@@ -362,7 +377,7 @@ export default function TeamAgentScreen() {
       {rec && (
         <ReviewSheet visible onClose={() => setRec(null)} title="Recommended for your team"
           intro="How most teams set up Team Rez. Change anything here, then save. Your wishes and reply notes stay as they are."
-          problem={handsOffProblem(rec.hands_off)}
+          problem={handsOffProblem(rec.hands_off) ?? hiringProblem(rec.hiring)}
           rows={[
             { label: 'Team Rez', value: 'On' },
             { kind: 'choice', label: 'How far a member goes', value: rec.max_km ?? 0,
@@ -375,6 +390,8 @@ export default function TeamAgentScreen() {
               ? handsOffReviewRows(rec.hands_off, (patch) => setRec({ ...rec, hands_off: { ...rec.hands_off, ...patch } }),
                 settings.suggested?.from ?? null, true)
               : [{ label: 'Hands-off', value: 'Not offered yet', note: 'It suggests; you apply' }]),
+            ...(rec.hiring ? hiringReviewRows(rec.hiring,
+              (patch) => setRec({ ...rec, hiring: rec.hiring && { ...rec.hiring, ...patch } }), !!settings?.hands_off_available) : []),
           ]}
           onSave={async () => { await store(rec, 'Recommended settings saved'); setRec(null); }} />
       )}

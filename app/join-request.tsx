@@ -1,3 +1,4 @@
+import { RezAnswerCard } from '@/components/agent/rez-answer';
 import { useAppAlert } from '@/components/app-alert';
 import { CHECK_LABELS, HoursForm } from '@/components/business/team-section';
 import { Badge, Button, C, Monogram, Progress, Row, Section, u } from '@/components/business/ui';
@@ -29,7 +30,7 @@ export default function JoinRequestScreen() {
   const appAlert = useAppAlert();
   const [profile, setProfile] = useState<JoinRequestProfile | null>(null);
   const [gone, setGone] = useState<string | null>(null);
-  const [busy, setBusy] = useState<'accept' | 'decline' | null>(null);
+  const [busy, setBusy] = useState<'accept' | 'decline' | 'stop' | null>(null);
   const [offering, setOffering] = useState(false);
 
   const load = useCallback(() => {
@@ -60,6 +61,20 @@ export default function JoinRequestScreen() {
       appAlert.show('error', 'Not added', err?.message ?? 'Please try again.');
     } finally {
       setBusy(null);
+    }
+  };
+
+  const stopRez = async () => {
+    if (!profile) return;
+    setBusy('stop');
+    try {
+      await SkoFyApi.teamAgent.stopHiring(profile.member_id);
+      appAlert.show('info', 'Stopped. It’s your call', '', undefined, 2500);
+    } catch (err: any) {
+      appAlert.show('error', 'Not stopped', err?.message ?? 'Please try again.');
+    } finally {
+      setBusy(null);
+      load();
     }
   };
 
@@ -146,6 +161,10 @@ export default function JoinRequestScreen() {
               </View>
               <Badge label="Wants to join your team" tone="info" />
             </View>
+
+            {!!profile.rez && !!asked && (
+              <RezAnswerCard answer={profile.rez} busy={!!busy} onStop={stopRez} />
+            )}
 
             {/* The headline numbers */}
             <View style={s.stats}>

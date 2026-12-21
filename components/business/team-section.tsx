@@ -1,3 +1,4 @@
+import { RezAnswerCard } from '@/components/agent/rez-answer';
 import { ThemedText } from '@/components/themed-text';
 import { MemberRole, Team, TeamMember, WorkHours, isJoinRequest } from '@/services/api';
 import { Clock, MoreHorizontal, UserPlus } from 'lucide-react-native';
@@ -30,6 +31,8 @@ interface Props {
   onRemove: (member: TeamMember) => void;
   /** Let someone who asked to leave go now. */
   onRelease?: (member: TeamMember) => void;
+  /** Team Rez won't accept this one itself (docs/AI_PROVIDER_AGENT_DESIGN.md §12). */
+  onStopRez?: (member: TeamMember) => void;
   /** Share the invite again — for someone not on Dodorez, who only hears
    *  about it from the owner. */
   onResend?: (member: TeamMember) => void;
@@ -44,7 +47,7 @@ const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, {
 // roles, and removing them. A member can do jobs once their ID is verified
 // and their background check is clear, and only in their agreed hours
 // (docs/EMPLOYER_PARTNERS_DESIGN.md).
-export function TeamSection({ team, canManage, onInvite, onOfferHours, onAnswerHours, onChangeRole, onRemove, onRelease,
+export function TeamSection({ team, canManage, onInvite, onOfferHours, onAnswerHours, onChangeRole, onRemove, onRelease, onStopRez,
   onResend, onViewRequest }: Props) {
   const [inviteOpen, setInviteOpen] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
@@ -106,6 +109,11 @@ export function TeamSection({ team, canManage, onInvite, onOfferHours, onAnswerH
                   </TouchableOpacity>
                 ) : undefined}
               />
+              {canManage && theirOffer && !!m.rez && !!onStopRez && (
+                <View style={{ paddingBottom: 10, paddingLeft: 50 }}>
+                  <RezAnswerCard answer={m.rez} onStop={() => onStopRez(m)} />
+                </View>
+              )}
               {canManage && request && (
                 <View style={{ flexDirection: 'row', gap: 8, paddingBottom: 12, paddingLeft: 50, flexWrap: 'wrap' }}>
                   <Button small label="View profile" onPress={() => onViewRequest(m)} />
