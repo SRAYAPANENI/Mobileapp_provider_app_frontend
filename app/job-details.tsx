@@ -23,7 +23,7 @@ import { estimate, type Progress } from '@/services/route';
 import * as Location from 'expo-location';
 import { checkFeasibility, FeasibilityResult, FIT_LABEL, fitText, calculateDistance, estimateDriveMinutes, formatDriveTime } from '@/services/schedulingEngine';
 import { resolveApplyGate } from '@/services/applyErrorGate';
-import { SkoFyApi } from '@/services/api';
+import { SkoFyApi, errorText } from '@/services/api';
 import Animated, { FadeInUp, FadeInRight } from 'react-native-reanimated';
 import { getJobById, JOBS_LIST } from '@/data/jobsData';
 import { useBottomInset } from '@/hooks/use-bottom-inset';
@@ -1156,8 +1156,8 @@ export default function JobDetailsScreen() {
                             try {
                               await SkoFyApi.jobs.declineDirectRequest(job.id);
                               router.back();
-                            } catch {
-                              showDialog('Error', 'Could not decline. Please try again.');
+                            } catch (err) {
+                              showDialog('Error', errorText(err, 'Could not decline. Please try again.'));
                             }
                           },
                         },

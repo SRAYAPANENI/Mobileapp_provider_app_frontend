@@ -33,6 +33,8 @@ interface Props {
   onRelease?: (member: TeamMember) => void;
   /** Team Rez won't accept this one itself (docs/AI_PROVIDER_AGENT_DESIGN.md §12). */
   onStopRez?: (member: TeamMember) => void;
+  /** Team Rez has accepted one by now: read the team again. */
+  onRezDue?: () => void;
   /** Share the invite again — for someone not on Dodorez, who only hears
    *  about it from the owner. */
   onResend?: (member: TeamMember) => void;
@@ -47,7 +49,7 @@ const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, {
 // roles, and removing them. A member can do jobs once their ID is verified
 // and their background check is clear, and only in their agreed hours
 // (docs/EMPLOYER_PARTNERS_DESIGN.md).
-export function TeamSection({ team, canManage, onInvite, onOfferHours, onAnswerHours, onChangeRole, onRemove, onRelease, onStopRez,
+export function TeamSection({ team, canManage, onInvite, onOfferHours, onAnswerHours, onChangeRole, onRemove, onRelease, onStopRez, onRezDue,
   onResend, onViewRequest }: Props) {
   const [inviteOpen, setInviteOpen] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
@@ -111,7 +113,7 @@ export function TeamSection({ team, canManage, onInvite, onOfferHours, onAnswerH
               />
               {canManage && theirOffer && !!m.rez && !!onStopRez && (
                 <View style={{ paddingBottom: 10, paddingLeft: 50 }}>
-                  <RezAnswerCard answer={m.rez} onStop={() => onStopRez(m)} />
+                  <RezAnswerCard answer={m.rez} onStop={() => onStopRez(m)} onDue={onRezDue} />
                 </View>
               )}
               {canManage && request && (

@@ -60,7 +60,7 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 import { ThemedText } from '@/components/themed-text';
 import { checkFeasibility, FeasibilityResult, FIT_LABEL, fitText, calculateDistance, kmToMiles, estimateDriveMinutes, formatDriveTime } from '@/services/schedulingEngine';
 import { resolveApplyGate } from '@/services/applyErrorGate';
-import { newTeamJobCount, SkoFyApi } from '@/services/api';
+import { newTeamJobCount, SkoFyApi, errorText } from '@/services/api';
 import { isRatingSkipped, nextPendingRating } from '@/services/ratingReminders';
 import { readDashboardCache, writeDashboardCache } from '@/services/homeCache';
 import { Skeleton } from '@/components/skeleton';
@@ -1211,7 +1211,7 @@ const filteredJobs = jobs.filter((job) => {
           ? "You'll be notified about every job you qualify for."
           : `You'll be notified only about jobs for ${skillIds.length} skill${skillIds.length === 1 ? '' : 's'}. Other jobs still show in All Jobs.`);
     } catch (err) {
-      appAlert.show('error', 'Not saved', "Couldn't save your job alerts. Check your connection and try again.");
+      appAlert.show('error', 'Not saved', errorText(err, "Couldn't save your job alerts. Check your connection and try again."));
       throw err;
     }
   };

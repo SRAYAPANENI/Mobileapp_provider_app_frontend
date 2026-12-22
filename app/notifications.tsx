@@ -35,7 +35,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { openDashboardTab, openServiceRoom } from '@/services/service-room';
 import Animated, { FadeInUp, LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { SkoFyApi } from '@/services/api';
+import { SkoFyApi, errorText } from '@/services/api';
 import { openUpdate, updateRoute } from '@/services/callManager';
 import { openScreen, useOpenScreen } from '@/services/openScreens';
 import { useAppAlert } from '@/components/app-alert';
@@ -250,9 +250,9 @@ export default function NotificationsScreen() {
           setNotifications([]);
           try {
             await SkoFyApi.notifications.clearAll(newestCreatedAt(before));
-          } catch {
+          } catch (err) {
             setNotifications(before);
-            appAlert.show('error', 'Could not clear', 'Please check your connection and try again.');
+            appAlert.show('error', 'Could not clear', errorText(err, 'Please check your connection and try again.'));
           }
         },
       },

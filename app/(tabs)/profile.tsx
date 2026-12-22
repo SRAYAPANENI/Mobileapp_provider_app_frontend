@@ -16,7 +16,7 @@ import { RateCustomerButton } from '@/components/rate-customer-button';
 import { useUnratedCustomers } from '@/hooks/use-unrated-customers';
 import { AssessableSkill, SkillEligibility, TestButtonState, eligibilityMessage, eligibilityTitle } from '@/services/skillAssessment';
 import { SkillTestScreen } from '@/components/skill-test/skill-test-screen';
-import { SkoFyApi } from '@/services/api';
+import { SkoFyApi, errorText } from '@/services/api';
 import { isEmail, tidyEmail } from '@/services/email';
 import { AppLock } from '@/services/appLock';
 import { signOutDevice } from '@/services/callManager';
@@ -685,9 +685,9 @@ export default function ProfileScreen() {
     setAvailableSlots(prev => prev.filter(s => s.id !== slotId));
     try {
       await SkoFyApi.provider.deleteSlot(slotId);
-    } catch {
+    } catch (err) {
       setAvailableSlots(prevSlots);
-      showAlert('error', 'Could Not Remove Slot', 'Something went wrong. Please try again.');
+      showAlert('error', 'Could Not Remove Slot', errorText(err, 'Something went wrong. Please try again.'));
     }
   };
 
@@ -715,9 +715,9 @@ export default function ProfileScreen() {
     try {
       await SkoFyApi.skills.removeSkill(skillId);
       showAlert('delete', 'Skill Removed', 'The skill has been removed from your profile.');
-    } catch {
+    } catch (err) {
       setApiSkills(prevSkills);
-      showAlert('error', 'Could Not Remove Skill', 'Something went wrong. Please try again.');
+      showAlert('error', 'Could Not Remove Skill', errorText(err, 'Something went wrong. Please try again.'));
     }
   };
   removeSkillRef.current = handleRemoveSkill;
@@ -728,9 +728,9 @@ export default function ProfileScreen() {
     try {
       await SkoFyApi.provider.deleteDocument(docId);
       showAlert('delete', 'Item Removed', 'The photo/video has been removed from your gallery.');
-    } catch {
+    } catch (err) {
       setProofs(prevProofs);
-      showAlert('error', 'Could Not Remove Item', 'Something went wrong. Please try again.');
+      showAlert('error', 'Could Not Remove Item', errorText(err, 'Something went wrong. Please try again.'));
     }
   };
 
@@ -862,8 +862,8 @@ export default function ProfileScreen() {
       // finished, backed out, or just needs another pass at requirements).
       const status = await SkoFyApi.provider.getConnectStatus();
       setConnectStatus(status.connect_onboarding_status);
-    } catch {
-      showAlert('error', 'Could Not Start Setup', 'Please try again in a moment.');
+    } catch (err) {
+      showAlert('error', 'Could Not Start Setup', errorText(err, 'Please try again in a moment.'));
     } finally {
       setIsConnectLoading(false);
     }
@@ -889,8 +889,8 @@ export default function ProfileScreen() {
       }
       setLicenseStatus('PENDING_REVIEW');
       showAlert('success', 'License Submitted', 'Your trade license is under review.');
-    } catch {
-      showAlert('error', 'Upload Failed', 'Could not submit your license. Please try again.');
+    } catch (err) {
+      showAlert('error', 'Upload Failed', errorText(err, 'Could not submit your license. Please try again.'));
     }
   };
 
@@ -1130,7 +1130,7 @@ export default function ProfileScreen() {
       // locally while the server still had the old one.
       console.error('Failed to upload profile photo:', err);
       setProfileImage(prevImage);
-      showAlert('error', 'Error', 'Failed to update profile photo. Try again.');
+      showAlert('error', 'Error', errorText(err, 'Failed to update profile photo. Try again.'));
     }
   };
 

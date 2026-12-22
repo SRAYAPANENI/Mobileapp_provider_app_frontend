@@ -5,9 +5,9 @@
  *
  * One quiet line for their own Rez, and one for Team Rez when they run a
  * team's. It says what Rez is doing: watching new jobs, the jobs it picked,
- * or that it's about to apply — with the system's own countdown to when
- * (no push needed for it to tick) and a Stop button that works without
- * opening the app. Gone while Rez is off, paused for today, its job picks are
+ * or that it's about to apply. What it's about to do counts down on lines of
+ * its own, one each with its own Stop (services/countdowns.ts) — this line
+ * only says so. Gone while Rez is off, paused for today, its job picks are
  * off, or they're offline (it doesn't look for jobs then).
  *
  * Redrawn from the server whenever something may have changed: home and the
@@ -22,6 +22,7 @@ import notifee, { AndroidImportance, AndroidStyle, AndroidVisibility } from '@no
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 import { forgetOnSignOut, ProviderAgentPick, SkoFyApi, TeamAgentPick } from './api';
+import { syncCountdowns } from './countdowns';
 
 const CHANNEL = 'rez_live';
 const GROUP = 'com.dodorez.rez';
@@ -69,7 +70,7 @@ export async function setRezOnline(online: boolean): Promise<void> {
   await syncRezBoard();
 }
 
-type Line = { title: string; body: string; lines: string[]; actAt: number | null; stopJobId: string | null; route: string };
+type Line = { title: string; body: string; lines: string[]; route: string };
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
@@ -80,22 +81,22 @@ function ownLine(name: string, picks: ProviderAgentPick[]): Line {
   if (next) {
     const actAt = Date.parse(next.act_at!);
     const doing = next.direct ? 'Taking the direct request' : 'Applying for';
+    // Each one counts down on its own line, with its own Stop (services/countdowns.ts).
     return {
       title: `${name} · ${actAt > Date.now() ? 'about to act for you' : 'acting for you now'}`,
-      body: `${doing} “${next.title}” unless you stop it.`,
-      lines: picks.slice(0, 5).map((p) => `${p.status === 'QUEUED' ? '⏱ ' : ''}${p.title}`),
-      actAt, stopJobId: next.job_id, route: '/agent',
+      body: `${doing} “${next.title}”${queued.length > 1 ? ` and ${queued.length - 1} more` : ''} unless you stop it.`,
+      lines: picks.slice(0, 5).map((p) => `${p.status === 'QUEUED' ? '⏱ ' : ''}${p.title}`), route: '/agent',
     };
   }
   if (picks.length) {
     return {
       title: `${name} · ${plural(picks.length, 'job')} picked for you`,
       body: picks.slice(0, 3).map((p) => p.title).join(' · '),
-      lines: picks.slice(0, 5).map((p) => p.title), actAt: null, stopJobId: null, route: '/agent',
+      lines: picks.slice(0, 5).map((p) => p.title), route: '/agent',
     };
   }
   return { title: `${name} is on`, body: 'Watching new jobs that fit you. It tells you when one does.',
-           lines: [], actAt: null, stopJobId: null, route: '/agent' };
+           lines: [], route: '/agent' };
 }
 
 function teamLine(picks: TeamAgentPick[]): Line {
@@ -107,42 +108,34 @@ function teamLine(picks: TeamAgentPick[]): Line {
     return {
       title: `Team Rez · ${actAt > Date.now() ? 'about to apply' : 'applying now'}`,
       body: `For “${next.title}”${next.worker_name ? `, naming ${next.worker_name}` : ''}, unless you stop it.`,
-      lines: picks.slice(0, 5).map((p) => `${p.status === 'QUEUED' ? '⏱ ' : ''}${p.title}${p.worker_name ? ` — ${p.worker_name}` : ''}`),
-      actAt, stopJobId: next.job_id, route: '/team-agent',
+      lines: picks.slice(0, 5).map((p) => `${p.status === 'QUEUED' ? '⏱ ' : ''}${p.title}${p.worker_name ? ` — ${p.worker_name}` : ''}`), route: '/team-agent',
     };
   }
   if (picks.length) {
     return {
       title: `Team Rez · ${plural(picks.length, 'job')} picked for the team`,
       body: picks.slice(0, 3).map((p) => p.title).join(' · '),
-      lines: picks.slice(0, 5).map((p) => `${p.title}${p.worker_name ? ` — ${p.worker_name}` : ''}`),
-      actAt: null, stopJobId: null, route: '/team-agent',
+      lines: picks.slice(0, 5).map((p) => `${p.title}${p.worker_name ? ` — ${p.worker_name}` : ''}`), route: '/team-agent',
     };
   }
-  return { title: 'Team Rez is on', body: 'Watching new jobs for the team.', lines: [],
-           actAt: null, stopJobId: null, route: '/team-agent' };
+  return { title: 'Team Rez is on', body: 'Watching new jobs for the team.', lines: [], route: '/team-agent' };
 }
 
 async function show(id: string, line: Line, team: boolean): Promise<void> {
-  const counting = line.actAt !== null && line.actAt > Date.now();
   await notifee.displayNotification({
     id,
     title: line.title,
     body: line.body,
-    data: { rezLive: team ? 'team' : 'own', rezRoute: line.route, ...(line.stopJobId ? { rezStopJobId: line.stopJobId } : {}) },
+    data: { rezLive: team ? 'team' : 'own', rezRoute: line.route },
     android: {
       channelId: CHANNEL, groupId: GROUP, color: '#FFCE48',
       // Running, not news: it stays while Rez runs and is redrawn in place.
       ongoing: true, onlyAlertOnce: true, autoCancel: false,
       pressAction: { id: 'default' },
-      // The system counts down to when it acts — no push needed for that.
-      ...(counting ? { showTimestamp: true, timestamp: line.actAt!, showChronometer: true, chronometerDirection: 'down' as const } : {}),
       style: line.lines.length > 1
         ? { type: AndroidStyle.INBOX, lines: line.lines }
         : { type: AndroidStyle.BIGTEXT, text: line.body },
-      actions: line.stopJobId
-        ? [{ title: 'Stop', pressAction: { id: 'rez-stop' } }, { title: 'Open', pressAction: { id: 'default' } }]
-        : [{ title: 'Open', pressAction: { id: 'default' } }],
+      actions: [{ title: 'Open', pressAction: { id: 'default' } }],
     },
   });
 }
@@ -185,22 +178,14 @@ export function syncRezBoard(): Promise<void> {
       else await notifee.cancelNotification(OWN_ID).catch(() => {});
       if (team) await show(TEAM_ID, teamLine(team), true);
       else await notifee.cancelNotification(TEAM_ID).catch(() => {});
+      syncCountdowns().catch(() => {});
     } catch {
       /* best effort: the Rez screen is the live view */
     }
   });
 }
 
-/** A press on a Rez line, from the shade (app open or not). Returns the
- *  screen to open, or null when it was handled here (Stop). */
-export async function handleRezPress(data: Record<string, any>, actionId: string | undefined): Promise<string | null> {
-  if (actionId === 'rez-stop' && data.rezStopJobId) {
-    try {
-      if (data.rezLive === 'team') await SkoFyApi.teamAgent.stop(String(data.rezStopJobId));
-      else await SkoFyApi.agent.stopPick(String(data.rezStopJobId));
-    } catch { /* acted already, or no network: the redraw shows what's true */ }
-    await syncRezBoard();
-    return null;
-  }
+/** A press on a Rez line, from the shade (app open or not): the screen to open. */
+export function rezRoute(data: Record<string, any>): string {
   return String(data.rezRoute || '/agent');
 }

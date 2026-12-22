@@ -31,10 +31,17 @@ import UpdateRequiredGate from '@/components/update-required-gate';
 import UpdateAvailableCheck from '@/components/update-available-check';
 import SessionExpiredModal from '@/components/session-expired-modal';
 import { AlertHost } from '@/components/alert-host';
+import { installErrorReporting, setReportScreen } from '@/services/errorReporting';
 import '@/services/background-location'; // registers background GPS task at startup
 
 // Prevent the splash screen from auto-hiding before asset loading is complete.
 SplashScreen.preventAutoHideAsync();
+
+// Errors nothing caught, and promises that failed unhandled, are reported;
+// a screen that crashes shows the crash screen instead of closing the app
+// (docs/ERROR_HANDLING.md).
+installErrorReporting();
+export { default as ErrorBoundary } from '@/components/crash-screen';
 
 export const unstable_settings = {
   anchor: '(tabs)',
@@ -53,6 +60,8 @@ export default function RootLayout() {
   // session-expired handler — registered once on mount — always sees the
   // *current* route rather than closing over whatever it was at register time.
   const pathname = usePathname();
+  // Which screen a crash report came from.
+  useEffect(() => { setReportScreen(pathname); }, [pathname]);
   const pathnameRef = useRef(pathname);
   useEffect(() => { pathnameRef.current = pathname; }, [pathname]);
 

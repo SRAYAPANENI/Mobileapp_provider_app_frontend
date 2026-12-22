@@ -465,6 +465,7 @@ export default function BusinessScreen() {
                   }}
                   onChangeRole={(m, r) => teamAction(m.id, () => SkoFyApi.business.changeRole(m.id, r))}
                   onRemove={removeMember}
+                  onRezDue={reload}
                   onStopRez={(m) => teamAction(`rez-${m.id}`, async () => {
                     await SkoFyApi.teamAgent.stopHiring(m.id);
                     return SkoFyApi.business.team();

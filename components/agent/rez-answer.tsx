@@ -4,21 +4,33 @@ import { ThemedText } from '@/components/themed-text';
 import { Fonts } from '@/constants/theme';
 import { RezAnswer } from '@/services/api';
 import { Timer } from 'lucide-react-native';
-import React from 'react';
+import React, { useEffect } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 
 // What Team Rez makes of a request to join or a member's new hours, for the
 // owner who answers it (docs/AI_PROVIDER_AGENT_DESIGN.md §12). When it's about
 // to accept by itself: when, and Stop.
-export function RezAnswerCard({ answer, busy, onStop }: { answer: RezAnswer; busy?: boolean; onStop: () => void }) {
+// `onDue`: its time has passed and it has acted by now, so read again.
+export function RezAnswerCard({ answer, busy, onStop, onDue }: {
+  answer: RezAnswer; busy?: boolean; onStop: () => void; onDue?: () => void;
+}) {
   const queued = answer.status === 'QUEUED' && !!answer.act_at;
+  const actAt = queued ? answer.act_at : null;
+  useEffect(() => {
+    if (!actAt || !onDue) return;
+    const wait = new Date(actAt).getTime() - Date.now() + ACTS_WITHIN_MS;
+    if (wait > MAX_WAIT_MS) return;
+    const t = setTimeout(onDue, Math.max(wait, ACTS_WITHIN_MS / 2));
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new onDue each render mustn't restart the wait
+  }, [actAt]);
   const joining = answer.kind === 'JOIN';
   return (
     <View style={[s.card, answer.fits && s.fits]}>
       <View style={s.head}>
         <AgentOrb size={18} rings={false} name="Team Rez" mood={queued ? 'working' : 'idle'} />
         <ThemedText style={s.title}>
-          {answer.fits ? (joining ? 'Meets everything you set' : 'Inside the hours you set') : 'Outside what you set'}
+          {answer.fits ? (joining ? 'Meets everything you set' : 'Inside the hours you set') : 'For you to decide'}
         </ThemedText>
       </View>
       {answer.reasons.map((r) => (
@@ -43,6 +55,10 @@ export function RezAnswerCard({ answer, busy, onStop }: { answer: RezAnswer; bus
     </View>
   );
 }
+
+// The server acts on the minute; a screen isn't left open for a morning.
+const ACTS_WITHIN_MS = 75_000;
+const MAX_WAIT_MS = 2 * 60 * 60 * 1000;
 
 const s = StyleSheet.create({
   card: { gap: 6, padding: 12, borderRadius: 14, backgroundColor: '#FFFBEB', borderWidth: 1, borderColor: '#FDE68A' },

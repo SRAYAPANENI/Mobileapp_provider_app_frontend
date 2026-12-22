@@ -1,7 +1,7 @@
 import { askNotificationPermission } from '@/services/notification-permission';
 import notifee, { AndroidForegroundServiceType, AndroidImportance, AndroidStyle, AndroidVisibility, EventType } from '@notifee/react-native';
 import { showDialog } from '@/components/alert-host';
-import messaging from '@react-native-firebase/messaging';
+import messaging, { type FirebaseMessagingTypes } from '@react-native-firebase/messaging';
 import { router } from 'expo-router';
 import { openDashboardTab, openServiceRoom, rezQuoteChanged } from '@/services/service-room';
 import * as SecureStore from 'expo-secure-store';
@@ -11,7 +11,10 @@ import VoipPushNotification from 'react-native-voip-push-notification';
 // LiveKit's WebRTC (our own media server): same CallKit audio-session hooks.
 import { RTCAudioSession } from '@livekit/react-native-webrtc';
 import { SkoFyApi, TokenStore, getFreshAccessToken } from './api';
-import { REZ_PUSH_TYPES, handleRezPress, syncRezBoard } from './rezBoard';
+import { REZ_PUSH_TYPES, rezRoute, syncRezBoard } from './rezBoard';
+import { COUNTDOWN_IOS_CATEGORIES, STOP_ACTION, handleCountdownPress, isCountdown, showCountdownPush } from './countdowns';
+import { refreshJobTracker, showJobTracker, trackerId } from './jobTracker';
+import { initLiveActivities, showJobActivity } from './liveActivities';
 import { isScreenInFront, openScreen } from './openScreens';
 import { AppLock } from './appLock';
 import { stopAppConfigSocket } from './app-config-socket';
@@ -919,13 +922,59 @@ export function registerSpeakerHandler(fn: (() => void) | null) {
   speakerHandler = fn;
 }
 
+/** A push about the job they're doing becomes its one pinned tracker
+ *  (services/jobTracker.ts). True when it did — the caller shows nothing
+ *  else. A push about a job whose tracker shows but carries no steps (handed
+ *  to a teammate, reopened): read again, so it goes if it should. */
+async function trackMyJob(data: Record<string, any> | undefined): Promise<boolean> {
+  const jobId = data?.job_id as string | undefined;
+  if (jobId && !data?.track_steps) {
+    const shown = await notifee.getDisplayedNotifications().catch(() => []);
+    if (shown.some((n) => n.id === trackerId(jobId))) refreshJobTracker(jobId).catch(() => {});
+    return false;
+  }
+  // iPhone with the app open: its lock-screen card now (closed, the server moves it).
+  if (Platform.OS === 'ios') {
+    await showJobActivity(data);
+    return false;
+  }
+  return showJobTracker(data);
+}
+
+/** A countdown's screen ("/service-room?jobId=…"), opened the way the app's
+ * other notifications open it — a room already open is gone back to, not
+ * stacked again. */
+function openCountdownRoute(route: string): void {
+  const [path, query = ''] = route.split('?');
+  const params: Record<string, string> = {};
+  for (const pair of query.split('&').filter(Boolean)) {
+    const [k, v = ''] = pair.split('=');
+    params[decodeURIComponent(k)] = decodeURIComponent(v);
+  }
+  if (params.jobId) { openUpdate(path, params.jobId, params); return; }
+  router.push({ pathname: path, params } as any);
+}
+
 function handleNotifeeEvent(type: EventType, detail: any) {
-  // Rez's live line (services/rezBoard.ts): Stop works without the app;
-  // a tap opens Rez. The line stays — it's redrawn, not dismissed.
-  if (detail.notification?.data?.rezLive && (type === EventType.PRESS || type === EventType.ACTION_PRESS)) {
-    handleRezPress(detail.notification.data, detail.pressAction?.id)
-      .then((route) => { if (route) safeNavigate(() => router.push(route as any)); })
+  // The job they're doing (services/jobTracker.ts): its Service Room.
+  const trackerJobId = detail.notification?.data?.trackerJobId as string | undefined;
+  if (trackerJobId && (type === EventType.PRESS || type === EventType.ACTION_PRESS)) {
+    safeNavigate(() => openServiceRoom(trackerJobId));
+    return;
+  }
+  // Rez about to act (services/countdowns.ts): Stop works without the app;
+  // a tap opens where it's shown in full. The line goes at its time.
+  if (isCountdown(detail.notification?.data) && (type === EventType.PRESS || type === EventType.ACTION_PRESS)) {
+    handleCountdownPress(detail.notification.data, detail.pressAction?.id)
+      .then((route) => { if (route) safeNavigate(() => openCountdownRoute(route)); })
       .catch(() => {});
+    return;
+  }
+  // Rez's live line (services/rezBoard.ts): a tap opens Rez. The line
+  // stays — it's redrawn, not dismissed.
+  if (detail.notification?.data?.rezLive && (type === EventType.PRESS || type === EventType.ACTION_PRESS)) {
+    const route = rezRoute(detail.notification.data);
+    safeNavigate(() => router.push(route as any));
     return;
   }
   const missedJobId = detail.notification?.data?.missedCallJobId as string | undefined;
@@ -1644,164 +1693,191 @@ function refreshJobLists(data: Record<string, unknown> | undefined): boolean {
   return data.type === 'applications_changed';
 }
 
+async function onBackgroundMessage(remoteMessage: FirebaseMessagingTypes.RemoteMessage): Promise<void> {
+  // Nobody logged in: never ring or notify, and stop this token for good.
+  if (!(await hasSession())) {
+    await messaging().deleteToken().catch(() => {});
+    return;
+  }
+  // Rez about to act: its own pinned line with the countdown and Stop.
+  if (await showCountdownPush(remoteMessage.data)) {
+    refreshJobLists(remoteMessage.data);
+    return;
+  }
+  // A step of the job they're doing: its one pinned tracker.
+  if (await trackMyJob(remoteMessage.data)) {
+    refreshJobLists(remoteMessage.data);
+    return;
+  }
+  if (refreshJobLists(remoteMessage.data)) return;
+  if (remoteMessage.data?.type === 'call_cancelled') {
+    handleCallCancelled(remoteMessage.data.job_id as string, (remoteMessage.data.caller_name as string) || 'them');
+    return;
+  }
+  if (remoteMessage.data?.type === 'hired') {
+    await showJobUpdateNotification(
+      remoteMessage.data.job_id as string,
+      (remoteMessage.data.title as string) || "You've been hired!",
+      (remoteMessage.data.body as string) || 'Open the app to start navigating.',
+      // The job's Service Room — where they set off (the list opens it too).
+      '/service-room',
+    );
+    return;
+  }
+  if (remoteMessage.data?.type === 'job_cancelled') {
+    await showJobUpdateNotification(
+      remoteMessage.data.job_id as string,
+      (remoteMessage.data.title as string) || 'Job Cancelled',
+      (remoteMessage.data.body as string) || 'The customer cancelled this job.',
+      '/',
+    );
+    return;
+  }
+  // The provider's agent found a job, or has a view on a direct request: that job.
+  // Hands-off: it applied, or drafted / sent / handled a quote — that job.
+  // Its quote (drafted, sent, kept for them): where the quote is — the job's Service Room.
+  if (remoteMessage.data?.type === 'agent_quote') {
+    await showJobUpdateNotification(
+      remoteMessage.data.job_id as string,
+      (remoteMessage.data.title as string) || 'Rez priced your job',
+      (remoteMessage.data.body as string) || 'Tap to check it.',
+      '/service-room',
+    );
+    return;
+  }
+  if (remoteMessage.data?.type === 'agent_acted') {
+    await showJobUpdateNotification(
+      remoteMessage.data.job_id as string,
+      (remoteMessage.data.title as string) || 'Rez did something for you',
+      (remoteMessage.data.body as string) || 'Tap to see it.',
+      '/job-details',
+      { id: remoteMessage.data.job_id as string },
+    );
+    return;
+  }
+  // Team Rez: a job for the team, or what it did — the team's agent screen.
+  if (remoteMessage.data?.type === 'team_agent_pick' || remoteMessage.data?.type === 'team_agent_swap') {
+    await showJobUpdateNotification(
+      `team-agent-${remoteMessage.data.job_id as string}`,
+      (remoteMessage.data.title as string) || 'Team Rez found a job',
+      (remoteMessage.data.body as string) || 'Tap to see it.',
+      '/team-agent',
+      {},
+    );
+    return;
+  }
+  // Hands-off: Rez acts in 2 minutes unless stopped — its picks, where the
+  // countdown and Stop come first.
+  if (remoteMessage.data?.type === 'agent_pick' && remoteMessage.data?.queued) {
+    await showJobUpdateNotification(
+      remoteMessage.data.job_id as string,
+      (remoteMessage.data.title as string) || 'Rez will apply for you',
+      (remoteMessage.data.body as string) || 'In 2 minutes, unless you stop it.',
+      '/agent',
+      { tab: 'picks' },
+    );
+    return;
+  }
+  if (remoteMessage.data?.type === 'new_job' || remoteMessage.data?.type === 'agent_pick') {
+    await showJobUpdateNotification(
+      remoteMessage.data.job_id as string,
+      (remoteMessage.data.title as string) || 'New job nearby',
+      (remoteMessage.data.body as string) || 'Tap to view and apply.',
+      // That job, to read and apply — not the whole dashboard.
+      '/job-details',
+      { id: remoteMessage.data.job_id as string },
+    );
+    return;
+  }
+  // Quiet hours over: what the agent found then, as one summary — its Picks.
+  if (remoteMessage.data?.type === 'agent_picks') {
+    await showJobUpdateNotification(
+      'agent-picks',
+      (remoteMessage.data.title as string) || 'Jobs picked for you',
+      (remoteMessage.data.body as string) || 'Tap to see them.',
+      '/agent',
+      { tab: 'picks' },
+    );
+    return;
+  }
+  if (remoteMessage.data?.type === 'direct_request') {
+    await showDirectRequestNotification({
+      jobId: remoteMessage.data.job_id as string,
+      jobTitle: (remoteMessage.data.job_title as string) || 'New job',
+      skillName: (remoteMessage.data.skill_name as string) || '',
+      inspectionFee: (remoteMessage.data.inspection_fee as string) || '0',
+      urgency: (remoteMessage.data.urgency as string) || 'MEDIUM',
+      timeoutMinutes: (remoteMessage.data.timeout_minutes as string) || '10',
+    });
+    return;
+  }
+  // Invoice negotiation + payment confirmation — same "just land on the
+  // dashboard" treatment as 'hired' above. jobId now threads through
+  // correctly (see the jobUpdateJobId press-handler fix), but these still
+  // just point at '/' rather than auto-opening the Service Room the way
+  // notifications.tsx's in-app list does for the same types — that'd need
+  // an extra flag alongside jobUpdateJobId/jobUpdateRoute, out of scope
+  // for the chat-notification gap this pass is actually fixing.
+  const route = remoteMessage.data ? updateRoute(remoteMessage.data.type) : null;
+  if (remoteMessage.data && route) {
+    await showJobUpdateNotification(
+      routedKey(remoteMessage.data),
+      (remoteMessage.data.title as string) || 'Job update',
+      (remoteMessage.data.body as string) || 'Open the app to see what changed.',
+      route,
+      extraParams(remoteMessage.data),
+    );
+    return;
+  }
+  // Regression: ChatService.send_message on the backend fires this exactly
+  // like every other type here, but no branch matched it — every `if`
+  // above fell through, parseIncomingCall below only matches
+  // 'incoming_call', and the handler silently did nothing. No visible
+  // notification, ever, in either direction, for any chat message sent
+  // while the recipient's app was backgrounded or killed.
+  if (remoteMessage.data?.type === 'chat_message') {
+    await showChatMessageNotification(
+      remoteMessage.data.job_id as string,
+      (remoteMessage.data.title as string) || 'New message',
+      (remoteMessage.data.body as string) || 'You have a new message.',
+    );
+    return;
+  }
+  if (remoteMessage.data?.type === 'admin_broadcast') {
+    await showAdminBroadcastNotification(
+      (remoteMessage.data.title as string) || 'Announcement',
+      (remoteMessage.data.body as string) || '',
+      remoteMessage.data.image_url as string | undefined,
+    );
+    return;
+  }
+  const call = parseIncomingCall(remoteMessage.data);
+  if (call) {
+    await showIncomingCallNotification(call);
+    return;
+  }
+  await showGeneralNotification(remoteMessage.data);
+}
+
 export function registerBackgroundHandler() {
   messaging().setBackgroundMessageHandler(async (remoteMessage) => {
-    if (REZ_PUSH_TYPES.has(remoteMessage.data?.type as string)) syncRezBoard().catch(() => {});
-    // Nobody logged in: never ring or notify, and stop this token for good.
-    if (!(await hasSession())) {
-      await messaging().deleteToken().catch(() => {});
-      return;
+    // Rez's board and countdowns are redrawn alongside the push; Android ends
+    // this task when the handler returns, so it's waited for at the end.
+    const rez = REZ_PUSH_TYPES.has(remoteMessage.data?.type as string)
+      ? syncRezBoard().catch(() => {}) : Promise.resolve();
+    try {
+      await onBackgroundMessage(remoteMessage);
+    } finally {
+      await rez;
     }
-    if (refreshJobLists(remoteMessage.data)) return;
-    if (remoteMessage.data?.type === 'call_cancelled') {
-      handleCallCancelled(remoteMessage.data.job_id as string, (remoteMessage.data.caller_name as string) || 'them');
-      return;
-    }
-    if (remoteMessage.data?.type === 'hired') {
-      await showJobUpdateNotification(
-        remoteMessage.data.job_id as string,
-        (remoteMessage.data.title as string) || "You've been hired!",
-        (remoteMessage.data.body as string) || 'Open the app to start navigating.',
-        // The job's Service Room — where they set off (the list opens it too).
-        '/service-room',
-      );
-      return;
-    }
-    if (remoteMessage.data?.type === 'job_cancelled') {
-      await showJobUpdateNotification(
-        remoteMessage.data.job_id as string,
-        (remoteMessage.data.title as string) || 'Job Cancelled',
-        (remoteMessage.data.body as string) || 'The customer cancelled this job.',
-        '/',
-      );
-      return;
-    }
-    // The provider's agent found a job, or has a view on a direct request: that job.
-    // Hands-off: it applied, or drafted / sent / handled a quote — that job.
-    // Its quote (drafted, sent, kept for them): where the quote is — the job's Service Room.
-    if (remoteMessage.data?.type === 'agent_quote') {
-      await showJobUpdateNotification(
-        remoteMessage.data.job_id as string,
-        (remoteMessage.data.title as string) || 'Rez priced your job',
-        (remoteMessage.data.body as string) || 'Tap to check it.',
-        '/service-room',
-      );
-      return;
-    }
-    if (remoteMessage.data?.type === 'agent_acted') {
-      await showJobUpdateNotification(
-        remoteMessage.data.job_id as string,
-        (remoteMessage.data.title as string) || 'Rez did something for you',
-        (remoteMessage.data.body as string) || 'Tap to see it.',
-        '/job-details',
-        { id: remoteMessage.data.job_id as string },
-      );
-      return;
-    }
-    // Team Rez: a job for the team, or what it did — the team's agent screen.
-    if (remoteMessage.data?.type === 'team_agent_pick' || remoteMessage.data?.type === 'team_agent_swap') {
-      await showJobUpdateNotification(
-        `team-agent-${remoteMessage.data.job_id as string}`,
-        (remoteMessage.data.title as string) || 'Team Rez found a job',
-        (remoteMessage.data.body as string) || 'Tap to see it.',
-        '/team-agent',
-        {},
-      );
-      return;
-    }
-    // Hands-off: Rez acts in 2 minutes unless stopped — its picks, where the
-    // countdown and Stop come first.
-    if (remoteMessage.data?.type === 'agent_pick' && remoteMessage.data?.queued) {
-      await showJobUpdateNotification(
-        remoteMessage.data.job_id as string,
-        (remoteMessage.data.title as string) || 'Rez will apply for you',
-        (remoteMessage.data.body as string) || 'In 2 minutes, unless you stop it.',
-        '/agent',
-        { tab: 'picks' },
-      );
-      return;
-    }
-    if (remoteMessage.data?.type === 'new_job' || remoteMessage.data?.type === 'agent_pick') {
-      await showJobUpdateNotification(
-        remoteMessage.data.job_id as string,
-        (remoteMessage.data.title as string) || 'New job nearby',
-        (remoteMessage.data.body as string) || 'Tap to view and apply.',
-        // That job, to read and apply — not the whole dashboard.
-        '/job-details',
-        { id: remoteMessage.data.job_id as string },
-      );
-      return;
-    }
-    // Quiet hours over: what the agent found then, as one summary — its Picks.
-    if (remoteMessage.data?.type === 'agent_picks') {
-      await showJobUpdateNotification(
-        'agent-picks',
-        (remoteMessage.data.title as string) || 'Jobs picked for you',
-        (remoteMessage.data.body as string) || 'Tap to see them.',
-        '/agent',
-        { tab: 'picks' },
-      );
-      return;
-    }
-    if (remoteMessage.data?.type === 'direct_request') {
-      await showDirectRequestNotification({
-        jobId: remoteMessage.data.job_id as string,
-        jobTitle: (remoteMessage.data.job_title as string) || 'New job',
-        skillName: (remoteMessage.data.skill_name as string) || '',
-        inspectionFee: (remoteMessage.data.inspection_fee as string) || '0',
-        urgency: (remoteMessage.data.urgency as string) || 'MEDIUM',
-        timeoutMinutes: (remoteMessage.data.timeout_minutes as string) || '10',
-      });
-      return;
-    }
-    // Invoice negotiation + payment confirmation — same "just land on the
-    // dashboard" treatment as 'hired' above. jobId now threads through
-    // correctly (see the jobUpdateJobId press-handler fix), but these still
-    // just point at '/' rather than auto-opening the Service Room the way
-    // notifications.tsx's in-app list does for the same types — that'd need
-    // an extra flag alongside jobUpdateJobId/jobUpdateRoute, out of scope
-    // for the chat-notification gap this pass is actually fixing.
-    const route = remoteMessage.data ? updateRoute(remoteMessage.data.type) : null;
-    if (remoteMessage.data && route) {
-      await showJobUpdateNotification(
-        routedKey(remoteMessage.data),
-        (remoteMessage.data.title as string) || 'Job update',
-        (remoteMessage.data.body as string) || 'Open the app to see what changed.',
-        route,
-        extraParams(remoteMessage.data),
-      );
-      return;
-    }
-    // Regression: ChatService.send_message on the backend fires this exactly
-    // like every other type here, but no branch matched it — every `if`
-    // above fell through, parseIncomingCall below only matches
-    // 'incoming_call', and the handler silently did nothing. No visible
-    // notification, ever, in either direction, for any chat message sent
-    // while the recipient's app was backgrounded or killed.
-    if (remoteMessage.data?.type === 'chat_message') {
-      await showChatMessageNotification(
-        remoteMessage.data.job_id as string,
-        (remoteMessage.data.title as string) || 'New message',
-        (remoteMessage.data.body as string) || 'You have a new message.',
-      );
-      return;
-    }
-    if (remoteMessage.data?.type === 'admin_broadcast') {
-      await showAdminBroadcastNotification(
-        (remoteMessage.data.title as string) || 'Announcement',
-        (remoteMessage.data.body as string) || '',
-        remoteMessage.data.image_url as string | undefined,
-      );
-      return;
-    }
-    const call = parseIncomingCall(remoteMessage.data);
-    if (call) {
-      await showIncomingCallNotification(call);
-      return;
-    }
-    await showGeneralNotification(remoteMessage.data);
   });
   notifee.onBackgroundEvent(async ({ type, detail }) => {
+    // Stop / Undo from the bar runs with the app closed: Android keeps this
+    // task alive only while its promise is pending, so the call is awaited.
+    if (type === EventType.ACTION_PRESS && detail.pressAction?.id === STOP_ACTION && isCountdown(detail.notification?.data)) {
+      await handleCountdownPress(detail.notification!.data!, detail.pressAction?.id).catch(() => null);
+      return;
+    }
     handleNotifeeEvent(type, detail);
   });
   registerForegroundServiceTask();
@@ -1890,6 +1966,8 @@ export function initCallManager() {
   // (it needs to navigate to the Accept & Apply screen); Reject stays a true
   // background action, matching declineDirectRequest's zero-arg shape.
   notifee.setNotificationCategories([
+    // Stop / Undo on a countdown push (services/countdowns.ts).
+    ...COUNTDOWN_IOS_CATEGORIES,
     {
       id: 'direct_request',
       actions: [
@@ -1906,6 +1984,14 @@ export function initCallManager() {
       rezQuoteChanged(String(remoteMessage.data.job_id));
     }
     if (!(await hasSession())) return;
+    if (await showCountdownPush(remoteMessage.data)) {
+      refreshJobLists(remoteMessage.data);
+      return;
+    }
+    if (await trackMyJob(remoteMessage.data)) {
+      refreshJobLists(remoteMessage.data);
+      return;
+    }
     if (refreshJobLists(remoteMessage.data)) return;
     if (remoteMessage.data?.type === 'call_cancelled') {
       handleCallCancelled(remoteMessage.data.job_id as string, (remoteMessage.data.caller_name as string) || 'them');
@@ -2077,6 +2163,9 @@ export async function registerFcmToken() {
     // Non-fatal — calling still works in foreground via the WebSocket either way.
     console.warn('registerFcmToken failed', e);
   }
+
+  // iPhone: the keys for its lock-screen cards (services/liveActivities.ts).
+  initLiveActivities();
 
   // Also re-arm VoIP token registration. setupCallKeepForIOS() (called once
   // from initCallManager() at app mount, unconditionally, before auth state

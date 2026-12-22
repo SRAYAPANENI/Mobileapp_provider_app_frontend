@@ -49,7 +49,7 @@ export function TeamPanel({ state }: { state: MyBusinessState }) {
               icon={<Monogram name={m.name} size={38} tone="info" />}
               title={m.name ?? 'A provider'}
               detail={(m.hours?.offer?.label ? `Asks for ${m.hours.offer.label}` : 'Wants to join your team')
-                + (m.rez ? ` · ${m.rez.fits ? 'Meets everything you set' : 'Outside what you set'}` : '')}
+                + (m.rez ? ` · ${m.rez.fits ? 'Meets everything you set' : 'For you to decide'}` : '')}
               right={<Button small label="View profile" icon={<UserPlus size={14} color={C.ink} />}
                 onPress={() => go('/join-request', { memberId: m.id })} />} />
           ))}

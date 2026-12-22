@@ -163,7 +163,7 @@ export default function JoinRequestScreen() {
             </View>
 
             {!!profile.rez && !!asked && (
-              <RezAnswerCard answer={profile.rez} busy={!!busy} onStop={stopRez} />
+              <RezAnswerCard answer={profile.rez} busy={!!busy} onStop={stopRez} onDue={load} />
             )}
 
             {/* The headline numbers */}
