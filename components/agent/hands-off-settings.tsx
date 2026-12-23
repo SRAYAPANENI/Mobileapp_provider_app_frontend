@@ -36,24 +36,24 @@ export function recommendedHandsOff(suggested: { quote_min: number; quote_max: n
 export function handsOffReviewRows(h: AgentHandsOff, set: (patch: Partial<AgentHandsOff>) => void,
   from: string | null, team = false): ReviewRow[] {
   const rows: ReviewRow[] = [
-    { kind: 'switch', label: 'Hands-off', note: 'It acts after 2 minutes unless you stop it', value: h.on, onChange: (on) => set({ on }) },
+    { kind: 'switch', label: 'Hands-off', note: 'Acts after 2 minutes unless you stop it', value: h.on, onChange: (on) => set({ on }) },
   ];
   if (!h.on) return rows;
-  rows.push({ kind: 'switch', label: team ? 'Apply for the team' : 'Apply for jobs that fit', value: h.auto_apply,
+  rows.push({ kind: 'switch', label: team ? 'Apply for the team' : 'Apply for matching jobs', value: h.auto_apply,
     onChange: (auto_apply) => set({ auto_apply }) });
   if (!team) {
-    rows.push({ kind: 'switch', label: 'Take direct requests that fit your day', note: 'Never in your quiet hours',
+    rows.push({ kind: 'switch', label: 'Accept direct requests that fit your schedule', note: 'Never during your quiet hours',
       value: h.auto_accept_direct, onChange: (auto_accept_direct) => set({ auto_accept_direct }) });
   }
   rows.push(
-    { kind: 'switch', label: 'Send routine chat replies', note: 'Times, directions, what to bring — marked as AI',
+    { kind: 'switch', label: 'Send routine chat replies', note: 'Times, directions and what to bring; labeled as AI',
       value: h.auto_reply, onChange: (auto_reply) => set({ auto_reply }) },
-    { kind: 'choice', label: 'Most applications a day', value: h.daily_applies,
+    { kind: 'choice', label: 'Maximum applications per day', value: h.daily_applies,
       options: DAILY.map((n) => ({ label: String(n), value: n })), onChange: (daily_applies: number) => set({ daily_applies }) },
-    { kind: 'money', label: 'Quotes it sends alone — from', value: h.quote_min,
-      note: from ? `Suggested from ${from}` : 'Leave empty for no lower limit', onChange: (quote_min) => set({ quote_min }) },
-    { kind: 'money', label: 'Quotes it sends alone — up to', value: h.quote_max,
-      note: h.quote_max == null ? 'Empty: it always asks you before sending a quote' : 'Above this it asks you first',
+    { kind: 'money', label: 'Automatic quotes: minimum', value: h.quote_min,
+      note: from ? `Suggested from ${from}` : 'Leave blank for no minimum', onChange: (quote_min) => set({ quote_min }) },
+    { kind: 'money', label: 'Automatic quotes: maximum', value: h.quote_max,
+      note: h.quote_max == null ? 'If blank, it always asks you before sending a quote' : 'Above this amount, it asks you first',
       onChange: (quote_max) => set({ quote_max }) },
     { kind: 'choice', label: 'Accept counter-offers down to', value: h.counter_floor_percent,
       options: FLOORS.map((p) => ({ label: p === 100 ? 'Never lower' : `${p}%`, value: p })),
@@ -65,7 +65,7 @@ export function handsOffReviewRows(h: AgentHandsOff, set: (patch: Partial<AgentH
 /** Why the review can't be saved as it stands; null: fine. */
 export function handsOffProblem(h: AgentHandsOff): string | null {
   if (h.on && h.quote_min != null && h.quote_max != null && h.quote_max < h.quote_min) {
-    return "The quote range's “up to” can't be below its “from”.";
+    return 'The maximum quote cannot be lower than the minimum.';
   }
   return null;
 }
@@ -87,18 +87,18 @@ interface FormProps {
 function HowItWorks({ agentName, team, on }: { agentName: string; team?: boolean; on: boolean }) {
   const who = team ? 'the team' : 'you';
   const steps = [
-    `${agentName} finds something that fits ${team ? 'the team' : 'your'} settings — a job, a request, a quote, a reply.`,
+    `${agentName} finds something that matches ${team ? 'the team’s' : 'your'} settings: a job, a request, a quote or a reply.`,
     // Its push, word for word (provider_agent_service._title/_body, business_agent_service._tell).
     `It tells ${who} first: “${team ? `${agentName} will apply, naming (a member)` : `${agentName} will apply for you`} — in 2 min unless you stop it.”`,
-    `Tap Stop, or change it yourself, and it doesn't happen. Otherwise it goes ahead, just as if you had tapped.`,
+    `If you tap Stop or make the change yourself, it won't go ahead. Otherwise, it proceeds exactly as if you had tapped it.`,
   ];
   return (
     <View style={s.how}>
-      <ThemedText style={s.howTitle}>{on ? 'Hands-off is on' : `Now: ${agentName} only suggests`}</ThemedText>
+      <ThemedText style={s.howTitle}>{on ? 'Hands-off is on' : `Currently: ${agentName} only makes suggestions`}</ThemedText>
       <ThemedText style={s.hint}>
         {on
-          ? `${agentName} does the things switched on below by itself, only inside your limits.`
-          : `It picks jobs and drafts replies, and nothing happens until ${who === 'you' ? 'you tap' : 'someone taps'}. Turn this on to let it act:`}
+          ? `${agentName} handles the actions turned on below by itself, strictly within your limits.`
+          : `It suggests jobs and drafts replies, but nothing happens until ${who === 'you' ? 'you approve it' : 'someone approves it'}. Turn this on to let it act:`}
       </ThemedText>
       {steps.map((t, i) => (
         <View key={i} style={s.step}>
@@ -107,7 +107,7 @@ function HowItWorks({ agentName, team, on }: { agentName: string; team?: boolean
         </View>
       ))}
       <ThemedText style={s.hint}>
-        Anything outside your limits waits for {who === 'you' ? 'you' : 'the team'} to check. It never puts a price or contact details in what it writes.
+        Anything outside your limits waits for {who === 'you' ? 'your' : 'the team’s'} review. It never includes prices or contact details in its messages.
       </ThemedText>
     </View>
   );
@@ -122,32 +122,32 @@ export function HandsOffForm({ value: h, onChange, agentName, team, suggested }:
     <View style={{ gap: 12 }}>
       <HowItWorks agentName={agentName} team={team} on={h.on} />
       <SwitchRow title={`Let ${agentName} act for ${team ? 'the team' : 'you'}`}
-        hint="It tells you first and waits 2 minutes, so you can stop it." value={h.on} onChange={(on) => set({ on })} />
+        hint="It notifies you first and waits 2 minutes, so you can stop it." value={h.on} onChange={(on) => set({ on })} />
       {h.on && (
         <>
           <View style={s.rule} />
-          <SwitchRow title={team ? 'Apply naming a member' : 'Apply for jobs that fit'} hint="With its note, through the usual application."
+          <SwitchRow title={team ? 'Apply with a team member assigned' : 'Apply for matching jobs'} hint="Applies through the standard application, with its note."
             value={h.auto_apply} onChange={(auto_apply) => set({ auto_apply })} />
           {!team && (
-            <SwitchRow title="Take direct requests that fit your day" hint="Only with nothing booked then, never in quiet hours."
+            <SwitchRow title="Accept direct requests that fit your schedule" hint="Only when you have nothing booked at that time, and never during quiet hours."
               value={h.auto_accept_direct} onChange={(auto_accept_direct) => set({ auto_accept_direct })} />
           )}
-          <SwitchRow title="Send routine chat replies" hint="Times, directions, what to bring — marked as AI. Anything else it drafts for you."
+          <SwitchRow title="Send routine chat replies" hint="Times, directions and what to bring, labeled as AI. For anything else, it drafts a reply for you."
             value={h.auto_reply} onChange={(auto_reply) => set({ auto_reply })} />
           <View style={s.rule} />
-          <ThemedText style={s.label}>Most applications a day</ThemedText>
+          <ThemedText style={s.label}>Maximum applications per day</ThemedText>
           <View style={s.chips}>
             {DAILY.map((n) => <Chip key={n} label={String(n)} on={h.daily_applies === n} onPress={() => set({ daily_applies: n })} />)}
           </View>
-          <ThemedText style={s.label}>Quotes it may send alone</ThemedText>
+          <ThemedText style={s.label}>Automatic quote range</ThemedText>
           <ThemedText style={s.hint}>
-            After the inspection it drafts your quote. Inside this range it sends it; outside it, you check it first. No range: it always asks.
+            After the inspection, it drafts your quote. Quotes within this range are sent automatically; anything outside it needs your review. Without a range, it always asks.
           </ThemedText>
           <View style={s.rangeRow}>
-            <TextInput style={s.input} value={minText} keyboardType="decimal-pad" placeholder="From $"
+            <TextInput style={s.input} value={minText} keyboardType="decimal-pad" placeholder="Min $"
               placeholderTextColor="#9CA3AF" onChangeText={(t) => { setMinText(t); set({ quote_min: parse(t) }); }} />
             <ThemedText style={s.dash}>–</ThemedText>
-            <TextInput style={s.input} value={maxText} keyboardType="decimal-pad" placeholder="To $"
+            <TextInput style={s.input} value={maxText} keyboardType="decimal-pad" placeholder="Max $"
               placeholderTextColor="#9CA3AF" onChangeText={(t) => { setMaxText(t); set({ quote_max: parse(t) }); }} />
           </View>
           {!!suggested && (h.quote_min !== Math.round(suggested.quote_min) || h.quote_max !== Math.round(suggested.quote_max)) && (
@@ -165,7 +165,7 @@ export function HandsOffForm({ value: h, onChange, agentName, team, suggested }:
                 onPress={() => set({ counter_floor_percent: p })} />
             ))}
           </View>
-          <ThemedText style={s.hint}>Lower than that, it declines and your quote stays on offer. Never below your “from” price.</ThemedText>
+          <ThemedText style={s.hint}>Lower offers are declined and your quote remains open. It never goes below your minimum quote.</ThemedText>
         </>
       )}
     </View>
@@ -198,7 +198,7 @@ export function HandsOffSettings({ agentName, onMessage, reloadKey }: {
       const d = await SkoFyApi.agent.saveHandsOff(next);
       setData(d);
       setH(pick(d));
-      onMessage('success', done, next.on ? `${agentName} acts within these limits from now on.` : `${agentName} only suggests again.`);
+      onMessage('success', done, next.on ? `${agentName} will now act within these limits.` : `${agentName} will only make suggestions from now on.`);
       return true;
     } catch (err: any) {
       onMessage('error', 'Not saved', err?.message ?? 'Please try again.');
@@ -215,10 +215,10 @@ export function HandsOffSettings({ agentName, onMessage, reloadKey }: {
   if (!data || !data.available) return null;
 
   return (
-    <Section title="Hands-off" hint={`${agentName} can act for you while you work — always inside the limits you set here.`}>
+    <Section title="Hands-off" hint={`${agentName} can act on your behalf while you work, always within the limits you set here.`}>
       <View style={s.badge}>
         <ShieldCheck size={14} color="#15803D" />
-        <ThemedText style={s.badgeText}>It never rates, never pays and never shares your contact details.</ThemedText>
+        <ThemedText style={s.badgeText}>It never leaves ratings, makes payments or shares your contact details.</ThemedText>
       </View>
       <HandsOffForm value={h} onChange={setH} agentName={agentName} suggested={data.suggested} />
     </Section>

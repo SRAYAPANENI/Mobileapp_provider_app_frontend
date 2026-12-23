@@ -62,8 +62,8 @@ export default function AgentScreen() {
     try {
       setSettings(await SkoFyApi.agent.setEnabled(enabled));
       appAlert.show(enabled ? 'success' : 'info', enabled ? `${name} is on` : `${name} is off`,
-        enabled ? "It looks at new jobs for you from now on, and lets you know when one fits."
-          : "It won't look at jobs or draft replies. Your settings are kept.", undefined, 3500);
+        enabled ? "It will now review new jobs for you and notify you when one is a good fit."
+          : "It will no longer review jobs or draft replies. Your settings have been kept.", undefined, 3500);
       if (enabled) load();
     } catch (err: any) {
       appAlert.show('error', 'Not changed', err?.message ?? 'Please try again.');
@@ -80,8 +80,8 @@ export default function AgentScreen() {
     try {
       setSettings(await SkoFyApi.agent.pause(on ? midnight : null));
       appAlert.show('info', on ? `${name} is paused for today` : `${name} is back`,
-        on ? "No new picks or reply drafts until midnight. Your day is still here."
-          : 'It looks at new jobs for you again.', undefined, 3500);
+        on ? "No new job suggestions or reply drafts until midnight. Your day plan is still available."
+          : 'It is reviewing new jobs for you again.', undefined, 3500);
     } catch (err: any) {
       appAlert.show('error', 'Not changed', err?.message ?? 'Please try again.');
     } finally {
@@ -95,7 +95,7 @@ export default function AgentScreen() {
     try {
       await SkoFyApi.agent.stopPick(pick.job_id);
       setPicks((all) => all.map((p) => (p.job_id === pick.job_id ? { ...p, status: 'OPEN', act_at: null } : p)));
-      appAlert.show('info', `${name} stopped`, "It won't act on this one. It's yours to decide.", undefined, 2500);
+      appAlert.show('info', `${name} stopped`, "It won't act on this one. The decision is yours.", undefined, 2500);
     } catch (err: any) {
       appAlert.show('error', 'Too late to stop', err?.message ?? 'Please check your jobs.');
       load();
@@ -123,12 +123,12 @@ export default function AgentScreen() {
     ? { business: member.business.name, hours: member.hours.agreed_label } : null;
   const paused = !!settings?.paused_until;
   const status = !settings ? '' : !settings.available ? `${name} is paused by Dodorez for now.`
-    : !settings.enabled ? 'Off. Turn it on and it watches new jobs for you while you work.'
-      : paused ? 'Paused for today. It starts again at midnight.'
-      : !settings.picks_on && !settings.drafts_on ? 'On, with job picks and reply drafts both off. Your day is here.'
-      : !settings.picks_on ? 'Job picks are off. It still drafts your replies.'
+    : !settings.enabled ? 'Off. Turn it on to have it review new jobs for you while you work.'
+      : paused ? 'Paused for today. It will resume at midnight.'
+      : !settings.picks_on && !settings.drafts_on ? 'On, with job suggestions and reply drafts turned off. Your day plan is still available.'
+      : !settings.picks_on ? 'Job suggestions are off. It still drafts your replies.'
       : picks.length ? `${picks.length} job${picks.length === 1 ? '' : 's'} waiting for you`
-        : 'On. Watching new jobs that fit you.';
+        : 'On. Reviewing new jobs that match your settings.';
 
   return (
     <View style={s.container}>
@@ -145,7 +145,7 @@ export default function AgentScreen() {
         <View style={s.center}>
           {failed ? (
             <>
-              <ThemedText style={s.muted}>Couldn&apos;t load {name}. Check your connection.</ThemedText>
+              <ThemedText style={s.muted}>Couldn&apos;t load {name}. Please check your connection and try again.</ThemedText>
               <TouchableOpacity style={s.retry} onPress={load}><ThemedText style={s.retryText}>Try again</ThemedText></TouchableOpacity>
             </>
           ) : <ActivityIndicator size="large" color="#FFCE48" />}
@@ -189,10 +189,10 @@ export default function AgentScreen() {
               </TouchableOpacity>
             )}
             <View style={s.trust}>
-              <Trust icon={<Target size={14} color="#FFCE48" />} text="Finds jobs that fit you" />
-              <Trust icon={<MessageSquareText size={14} color="#FFCE48" />} text="Drafts replies you send" />
+              <Trust icon={<Target size={14} color="#FFCE48" />} text="Finds jobs that suit you" />
+              <Trust icon={<MessageSquareText size={14} color="#FFCE48" />} text="Drafts replies for you" />
               <Trust icon={<CalendarClock size={14} color="#FFCE48" />} text="Plans your day" />
-              <Trust icon={<TrendingUp size={14} color="#FFCE48" />} text="Shows why you win or lose" />
+              <Trust icon={<TrendingUp size={14} color="#FFCE48" />} text="Explains your job outcomes" />
             </View>
           </View>
 

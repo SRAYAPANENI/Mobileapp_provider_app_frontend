@@ -44,41 +44,41 @@ export function recommendedHiring(d: HiringDraft, teamTrades: string[]): HiringD
 
 /** Why it can't be saved as it stands; null: fine. The server checks the rest. */
 export function hiringProblem(d: HiringDraft | null): string | null {
-  return d?.join_on && !d.trades.length ? 'Choose at least one trade you need people for.' : null;
+  return d?.join_on && !d.trades.length ? 'Choose at least one trade you are hiring for.' : null;
 }
 
 /** The review sheet's lines, each changeable there. */
 export function hiringReviewRows(d: HiringDraft, set: (patch: Partial<HiringDraft>) => void, aloneAvailable: boolean): ReviewRow[] {
   const rows: ReviewRow[] = [
-    { kind: 'switch', label: 'Check people who ask to join',
+    { kind: 'switch', label: 'Screen join requests',
       note: d.trades.length ? `Verified in ${d.trades.join(', ')}` : 'Choose a trade in Settings first',
       value: d.join_on, onChange: (join_on) => set({ join_on: join_on && d.trades.length > 0, ...(join_on ? {} : { join_alone: false }) }) },
-    { kind: 'switch', label: "Check members' new hours", value: d.hours_on,
+    { kind: 'switch', label: 'Review hour change requests', value: d.hours_on,
       onChange: (hours_on) => set({ hours_on, ...(hours_on ? {} : { hours_alone: false }) }) },
   ];
   if (!d.join_on && !d.hours_on) return rows;
   rows.push(
-    { label: 'Hours that work for you', note: 'Change the days and times in Settings', value: hoursLabel(d.hours) },
-    { kind: 'choice', label: 'Least hours a week', value: d.min_weekly_hours,
+    { label: 'Accepted working hours', note: 'Change the days and times in Settings', value: hoursLabel(d.hours) },
+    { kind: 'choice', label: 'Minimum hours per week', value: d.min_weekly_hours,
       options: withValue(WEEKLY, d.min_weekly_hours).map((n) => ({ label: weeklyLabel(n), value: n })),
       onChange: (min_weekly_hours: number) => set({ min_weekly_hours }) },
   );
   if (d.join_on) {
     rows.push(
-      { kind: 'choice', label: 'New people: lowest rating', value: d.min_rating,
+      { kind: 'choice', label: 'New members: minimum rating', value: d.min_rating,
         options: withValue(RATINGS, d.min_rating).map((n) => ({ label: ratingLabel(n), value: n })),
         onChange: (min_rating: number) => set({ min_rating }) },
-      { kind: 'choice', label: 'New people: jobs done', value: d.min_jobs,
+      { kind: 'choice', label: 'New members: jobs completed', value: d.min_jobs,
         options: withValue(JOBS, d.min_jobs).map((n) => ({ label: jobsLabel(n), value: n })),
         onChange: (min_jobs: number) => set({ min_jobs }) },
     );
   }
   if (aloneAvailable && d.join_on) {
-    rows.push({ kind: 'switch', label: 'Add people without asking you', note: 'You get an hour to stop each one',
+    rows.push({ kind: 'switch', label: 'Add members automatically', note: 'You have one hour to stop each one',
       value: d.join_alone, onChange: (join_alone) => set({ join_alone }) });
   }
   if (aloneAvailable && d.hours_on) {
-    rows.push({ kind: 'switch', label: 'Agree new hours without asking you', note: 'You get 10 minutes to stop each one',
+    rows.push({ kind: 'switch', label: 'Approve hour changes automatically', note: 'You have 10 minutes to stop each one',
       value: d.hours_alone, onChange: (hours_alone) => set({ hours_alone }) });
   }
   return rows;
@@ -91,22 +91,22 @@ export function TeamHiringForm({ value: d, onChange, teamTrades, aloneAvailable 
   const on = d.join_on || d.hours_on;
   return (
     <View style={{ gap: 12 }}>
-      <SwitchRow title="Check people who ask to join" hint="Tells you whether they meet what you set below, or what's missing."
+      <SwitchRow title="Screen join requests" hint="Tells you whether each applicant meets the requirements below, or what is missing."
         value={d.join_on} onChange={(join_on) => set({ join_on, ...(join_on ? {} : { join_alone: false }) })} />
-      <SwitchRow title="Check members' new hours" hint="When a member asks for other hours."
+      <SwitchRow title="Review hour change requests" hint="When a member asks to work different hours."
         value={d.hours_on} onChange={(hours_on) => set({ hours_on, ...(hours_on ? {} : { hours_alone: false }) })} />
 
       {on && (
         <>
           <View style={s.badge}>
             <ShieldCheck size={14} color="#15803D" />
-            <ThemedText style={s.badgeText}>It never declines anyone. Whoever doesn&apos;t fit waits for you, with the reason.</ThemedText>
+            <ThemedText style={s.badgeText}>It never declines anyone. Anyone who doesn&apos;t meet the requirements is left for your decision, with the reason.</ThemedText>
           </View>
           <View style={s.rule} />
-          <ThemedText style={s.label}>Hours that work for you</ThemedText>
-          <ThemedText style={s.hint}>Hours inside these days and times are fine.</ThemedText>
+          <ThemedText style={s.label}>Accepted working hours</ThemedText>
+          <ThemedText style={s.hint}>Requests within these days and times are acceptable.</ThemedText>
           <WorkHoursEditor value={d.hours} onChange={(hours) => set({ hours })} />
-          <Choice label="Least hours a week" options={WEEKLY} value={d.min_weekly_hours} text={weeklyLabel}
+          <Choice label="Minimum hours per week" options={WEEKLY} value={d.min_weekly_hours} text={weeklyLabel}
             onPick={(min_weekly_hours) => set({ min_weekly_hours })} />
         </>
       )}
@@ -114,15 +114,15 @@ export function TeamHiringForm({ value: d, onChange, teamTrades, aloneAvailable 
       {d.join_on && (
         <>
           <View style={s.rule} />
-          <ThemedText style={s.label}>Trades you need people for</ThemedText>
-          <ThemedText style={s.hint}>They need a verified skill in at least one.</ThemedText>
+          <ThemedText style={s.label}>Trades you are hiring for</ThemedText>
+          <ThemedText style={s.hint}>Applicants need a verified skill in at least one of these.</ThemedText>
           <Trades chosen={d.trades} offered={teamTrades} onChange={(trades) => set({ trades })} />
-          <Choice label="Lowest rating" options={RATINGS} value={d.min_rating} text={ratingLabel}
+          <Choice label="Minimum rating" options={RATINGS} value={d.min_rating} text={ratingLabel}
             onPick={(min_rating) => set({ min_rating })} />
-          <Choice label="Jobs done on Dodorez" options={JOBS} value={d.min_jobs} text={jobsLabel}
+          <Choice label="Jobs completed on Dodorez" options={JOBS} value={d.min_jobs} text={jobsLabel}
             onPick={(min_jobs) => set({ min_jobs })} />
           <ThemedText style={s.hint}>
-            Always needed too: ID verified, a clear background check, and no no-shows or late cancellations in the last 90 days.
+            Also always required: verified ID, a clear background check, and no no-shows or late cancellations in the last 90 days.
           </ThemedText>
         </>
       )}
@@ -130,18 +130,18 @@ export function TeamHiringForm({ value: d, onChange, teamTrades, aloneAvailable 
       {on && aloneAvailable && (
         <>
           <View style={s.rule} />
-          <ThemedText style={s.label}>Accept without asking you</ThemedText>
-          <ThemedText style={s.hint}>Off, it only tells you and you accept. On, it tells you first and you can stop it.</ThemedText>
+          <ThemedText style={s.label}>Automatic approvals</ThemedText>
+          <ThemedText style={s.hint}>When off, it only notifies you and you decide. When on, it notifies you first and you can stop it.</ThemedText>
           {d.join_on && (
-            <SwitchRow title="Add people who meet everything" hint="After an hour, and never overnight."
+            <SwitchRow title="Add members who meet every requirement" hint="After one hour, and never overnight."
               value={d.join_alone} onChange={(join_alone) => set({ join_alone })} />
           )}
           {d.join_on && d.join_alone && (
-            <Choice label="Most people it adds in 30 days" options={ADDS} value={d.max_adds} text={String}
+            <Choice label="Maximum new members per 30 days" options={ADDS} value={d.max_adds} text={String}
               onPick={(max_adds) => set({ max_adds })} />
           )}
           {d.hours_on && (
-            <SwitchRow title="Agree new hours that fit" hint="After 10 minutes, if no booked job is in the way."
+            <SwitchRow title="Approve hour changes that fit" hint="After 10 minutes, if they don't conflict with a booked job."
               value={d.hours_alone} onChange={(hours_alone) => set({ hours_alone })} />
           )}
         </>

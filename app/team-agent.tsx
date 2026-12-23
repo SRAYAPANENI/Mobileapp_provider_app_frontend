@@ -70,7 +70,7 @@ export default function TeamAgentScreen() {
       setSwaps(w);
       setFailed(null);
     } catch (err: any) {
-      setFailed(err?.message ?? "Couldn't load Team Rez. Check your connection.");
+      setFailed(err?.message ?? "Couldn't load Team Rez. Please check your connection and try again.");
     }
     setReloadKey((k) => k + 1);
   }, []);
@@ -94,7 +94,7 @@ export default function TeamAgentScreen() {
         setPicks(p);
         setSwaps(w);
       }
-      appAlert.show('success', title, s.enabled ? 'Team Rez works this way for your team from now on.' : 'Team Rez is off.', undefined, 3000);
+      appAlert.show('success', title, s.enabled ? 'Team Rez will use these settings for your team from now on.' : 'Team Rez is off.', undefined, 3000);
     } catch (err: any) {
       appAlert.show('error', 'Not saved', err?.message ?? 'Please try again.');
       throw err;
@@ -176,9 +176,9 @@ export default function TeamAgentScreen() {
               </View>
             </View>
             <ThemedText style={s.heroStatus}>
-              {!settings.enabled ? (owner ? 'Off. Set it up and it watches new jobs for your team.' : 'Off. The owner can turn it on.')
+              {!settings.enabled ? (owner ? 'Off. Set it up to have it review new jobs for your team.' : 'Off. Only the owner can turn it on.')
                 : settings.hands_off.on ? 'On · applies for the team after 2 minutes unless you stop it.'
-                  : picks.length ? `${picks.length} job${picks.length === 1 ? '' : 's'} picked for the team` : 'On · watching new jobs for the team.'}
+                  : picks.length ? `${picks.length} job${picks.length === 1 ? '' : 's'} picked for the team` : 'On · reviewing new jobs for the team.'}
               {settings.enabled && swaps.length ? ` · ${swaps.length} job${swaps.length === 1 ? '' : 's'} need${swaps.length === 1 ? 's' : ''} someone else` : ''}
             </ThemedText>
             {!settings.enabled && owner && (
@@ -320,52 +320,52 @@ export default function TeamAgentScreen() {
             <AgentOutcomesView agentName="Team Rez" team reloadKey={reloadKey} />
           ) : (
             <View style={{ gap: 14 }} pointerEvents={owner ? 'auto' : 'none'}>
-              {!owner && <ThemedText style={s.ownerOnly}>Only the owner changes these. You can see them.</ThemedText>}
+              {!owner && <ThemedText style={s.ownerOnly}>Only the owner can change these settings. You can view them.</ThemedText>}
               {owner && (
                 <TouchableOpacity style={s.recommend} onPress={openRecommended} accessibilityRole="button">
                   <View style={s.recommendIcon}><Wand2 size={18} color="#111827" /></View>
                   <View style={{ flex: 1 }}>
                     <ThemedText style={s.recommendTitle}>Use recommended settings</ThemedText>
-                    <ThemedText style={s.hint}>See what we suggest, then save it in one tap.</ThemedText>
+                    <ThemedText style={s.hint}>Review our suggested set-up, then save it in one tap.</ThemedText>
                   </View>
                 </TouchableOpacity>
               )}
               <Section title="Team Rez">
-                <SwitchRow title="On for the team" hint="Finds jobs for the team and who could go."
+                <SwitchRow title="On for the team" hint="Finds jobs for the team and suggests who could take them."
                   value={d.enabled} onChange={(enabled) => setD({ ...d, enabled })} />
               </Section>
-              <Section title="What the team wants, or won't do" hint="e.g. “No roofs. We like commercial work.”">
+              <Section title="Team job preferences" hint="e.g. “No roofing work. We prefer commercial jobs.”">
                 <TextInput style={[s.input, s.multi]} value={d.wishes} onChangeText={(wishes) => setD({ ...d, wishes })}
-                  multiline maxLength={TEXT_MAX} placeholderTextColor="#9CA3AF" placeholder="Jobs you like, and jobs you'd rather not" />
+                  multiline maxLength={TEXT_MAX} placeholderTextColor="#9CA3AF" placeholder="Jobs you prefer, and jobs you'd rather avoid" />
               </Section>
-              <Section title="How far a member goes">
+              <Section title="Maximum travel distance">
                 <View style={s.chips}>
                   <Chip label="Any" on={d.max_km == null} onPress={() => setD({ ...d, max_km: null })} />
                   {DISTANCES.map((km) => <Chip key={km} label={`${km} km`} on={d.max_km === km} onPress={() => setD({ ...d, max_km: km })} />)}
                 </View>
               </Section>
-              <Section title="Least notice">
+              <Section title="Minimum notice">
                 <View style={s.chips}>
                   {NOTICE.map((h) => <Chip key={h} label={h ? `${h} h` : 'Any'} on={d.min_notice_hours === h}
                     onPress={() => setD({ ...d, min_notice_hours: h })} />)}
                 </View>
               </Section>
-              <Section title="Notes for replies" hint="What it may tell customers on the team's jobs, marked as the team's AI.">
+              <Section title="Notes for replies" hint="Information it may share with customers on the team's jobs, labeled as the team's AI.">
                 <TextInput style={[s.input, s.multi]} value={d.reply_notes} onChangeText={(reply_notes) => setD({ ...d, reply_notes })}
                   multiline maxLength={TEXT_MAX} placeholderTextColor="#9CA3AF" placeholder="e.g. Our vans carry ladders. We invoice through the app." />
               </Section>
               {settings.hands_off_available && (
-                <Section title="Hands-off" hint="Applies for the team, sends quotes and answers counters — only inside these limits.">
+                <Section title="Hands-off" hint="Applies for the team, sends quotes and responds to counter-offers, strictly within these limits.">
                   <HandsOffForm team agentName="Team Rez" value={d.hands_off} suggested={settings.suggested}
                     onChange={(hands_off) => setD({ ...d, hands_off })} />
                 </Section>
               )}
               {d.hiring && (
-                <Section title="Building your team" hint="Checks people asking to join and members' new hours against what you say is fine.">
+                <Section title="Building your team" hint="Checks join requests and members' hour changes against the requirements you set.">
                   <TeamHiringForm value={d.hiring} onChange={(hiring) => setD({ ...d, hiring })}
                     teamTrades={settings.hiring?.team_trades ?? []} aloneAvailable={settings.hands_off_available} />
                   {!d.enabled && (d.hiring.join_on || d.hiring.hours_on) && (
-                    <ThemedText style={s.hint}>Works while Team Rez is on for the team.</ThemedText>
+                    <ThemedText style={s.hint}>Only works while Team Rez is on for the team.</ThemedText>
                   )}
                 </Section>
               )}
@@ -376,20 +376,20 @@ export default function TeamAgentScreen() {
 
       {rec && (
         <ReviewSheet visible onClose={() => setRec(null)} title="Recommended for your team"
-          intro="How most teams set up Team Rez. Change anything here, then save. Your wishes and reply notes stay as they are."
+          intro="The set-up most teams choose for Team Rez. Adjust anything here, then save. Your preferences and reply notes remain unchanged."
           problem={handsOffProblem(rec.hands_off) ?? hiringProblem(rec.hiring)}
           rows={[
             { label: 'Team Rez', value: 'On' },
-            { kind: 'choice', label: 'How far a member goes', value: rec.max_km ?? 0,
+            { kind: 'choice', label: 'Maximum travel distance', value: rec.max_km ?? 0,
               options: [{ label: 'Any', value: 0 }, ...DISTANCES.map((km) => ({ label: `${km} km`, value: km }))],
               onChange: (km: number) => setRec({ ...rec, max_km: km || null }) },
-            { kind: 'choice', label: 'Least notice', value: rec.min_notice_hours,
+            { kind: 'choice', label: 'Minimum notice', value: rec.min_notice_hours,
               options: NOTICE.map((h) => ({ label: h ? `${h} h` : 'Any', value: h })),
               onChange: (min_notice_hours: number) => setRec({ ...rec, min_notice_hours }) },
             ...(settings?.hands_off_available
               ? handsOffReviewRows(rec.hands_off, (patch) => setRec({ ...rec, hands_off: { ...rec.hands_off, ...patch } }),
                 settings.suggested?.from ?? null, true)
-              : [{ label: 'Hands-off', value: 'Not offered yet', note: 'It suggests; you apply' }]),
+              : [{ label: 'Hands-off', value: 'Not yet available', note: 'It suggests jobs; you apply' }]),
             ...(rec.hiring ? hiringReviewRows(rec.hiring,
               (patch) => setRec({ ...rec, hiring: rec.hiring && { ...rec.hiring, ...patch } }), !!settings?.hands_off_available) : []),
           ]}

@@ -83,11 +83,11 @@ export function SaveBar({ visible, saving, bottom, onSave, onUndo }: {
     <Animated.View entering={FadeInDown} exiting={FadeOutDown} style={[s.bar, { bottom }]}>
       <View style={s.info}>
         <PencilLine size={16} color="#FFCE48" />
-        <ThemedText style={s.text}>Your changes aren&apos;t saved yet.</ThemedText>
+        <ThemedText style={s.text}>You have unsaved changes.</ThemedText>
       </View>
       <View style={s.actions}>
         <TouchableOpacity style={s.undo} onPress={onUndo} disabled={saving} accessibilityRole="button">
-          <ThemedText style={s.undoText}>Undo</ThemedText>
+          <ThemedText style={s.undoText}>Discard</ThemedText>
         </TouchableOpacity>
         <TouchableOpacity style={s.save} onPress={onSave} disabled={saving} accessibilityRole="button">
           {saving ? <ActivityIndicator size="small" color="#111827" /> : (

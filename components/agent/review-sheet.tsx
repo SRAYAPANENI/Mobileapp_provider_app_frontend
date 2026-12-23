@@ -36,7 +36,7 @@ const parse = (t: string) => {
 // "Use recommended": everything it would set — the whole hands-off set-up — on
 // one sheet, each value changeable right here. Nothing is saved until Save
 // (spending and quote limits are never applied silently).
-export function ReviewSheet({ visible, title, intro, rows, saveLabel = 'Save these', problem, onSave, onClose }: Props) {
+export function ReviewSheet({ visible, title, intro, rows, saveLabel = 'Confirm and save', problem, onSave, onClose }: Props) {
   const insets = useSafeAreaInsets();
   const [saving, setSaving] = useState(false);
   const save = async () => {

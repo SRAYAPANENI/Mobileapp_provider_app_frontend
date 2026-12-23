@@ -83,7 +83,7 @@ export function AgentSettings({ settings, onSaved, onMessage }: Props) {
         skill_ids: d.skill_ids,
       });
       onSaved(next);
-      onMessage('success', 'Saved', `${next.name} works this way from now on.`);
+      onMessage('success', 'Saved', `${next.name} will use these settings from now on.`);
       return true;
     } catch (err: any) {
       onMessage('error', 'Not saved', err?.message ?? 'Please try again.');
@@ -139,7 +139,7 @@ export function AgentSettings({ settings, onSaved, onMessage }: Props) {
       onSaved(next);
       setHandsKey((k) => k + 1);
       setRec(null);
-      onMessage('success', 'Recommended settings saved', 'Change any of them below whenever you like.');
+      onMessage('success', 'Recommended settings saved', 'You can adjust any of them below at any time.');
     } catch (err: any) {
       onMessage('error', 'Not saved', err?.message ?? 'Please try again.');
       throw err;
@@ -159,46 +159,46 @@ export function AgentSettings({ settings, onSaved, onMessage }: Props) {
         <View style={s.recommendIcon}><Wand2 size={18} color="#111827" /></View>
         <View style={{ flex: 1 }}>
           <ThemedText style={s.recommendTitle}>Use recommended settings</ThemedText>
-          <ThemedText style={s.hint}>Everything set up for you, hands-off included. Review it, change anything, save.</ThemedText>
+          <ThemedText style={s.hint}>A complete set-up, including hands-off. Review, adjust and save.</ThemedText>
         </View>
       </TouchableOpacity>
       {rec && (
         <ReviewSheet visible onClose={() => setRec(null)} onSave={saveRecommended}
           title="Recommended set-up"
-          intro={`How most providers set up ${settings.name}. Change anything here, then save. Its name, your wishes and reply notes stay as they are.`}
+          intro={`The set-up most providers choose for ${settings.name}. Adjust anything here, then save. Its name, your preferences and your reply notes remain unchanged.`}
           problem={rec.hands ? handsOffProblem(rec.hands) : null}
           rows={[
             { label: `${settings.name}`, value: 'On' },
-            { kind: 'switch', label: 'Find jobs for you', value: rec.picks_on, onChange: (picks_on) => setRec({ ...rec, picks_on }) },
+            { kind: 'switch', label: 'Find matching jobs', value: rec.picks_on, onChange: (picks_on) => setRec({ ...rec, picks_on }) },
             { kind: 'switch', label: 'Draft chat replies', value: rec.drafts_on, onChange: (drafts_on) => setRec({ ...rec, drafts_on }) },
-            { kind: 'choice', label: 'Quiet hours', note: 'No notifications then; one summary after', value: rec.quiet,
+            { kind: 'choice', label: 'Quiet hours', note: 'Notifications are held and sent as one summary afterwards', value: rec.quiet,
               options: QUIET.map((q, i) => ({ label: q.label, value: i })), onChange: (quiet: number) => setRec({ ...rec, quiet }) },
-            { kind: 'choice', label: 'How far', value: rec.max_km ?? 0,
+            { kind: 'choice', label: 'Maximum distance', value: rec.max_km ?? 0,
               options: [{ label: usual ? `My usual (${usual} km)` : 'My usual', value: 0 }, ...DISTANCES.map((km) => ({ label: `${km} km`, value: km }))],
               onChange: (km: number) => setRec({ ...rec, max_km: km || null }) },
-            { kind: 'choice', label: 'Least notice', note: 'Time to get there and get ready', value: rec.min_notice_hours,
+            { kind: 'choice', label: 'Minimum notice', note: 'Time to prepare and travel to the job', value: rec.min_notice_hours,
               options: NOTICE.map((h) => ({ label: h ? `${h} h` : 'Any', value: h })),
               onChange: (min_notice_hours: number) => setRec({ ...rec, min_notice_hours }) },
             ...(rec.hands ? handsOffReviewRows(rec.hands, setRecHands, rec.from) : []),
           ]} />
       )}
-      <Section title="What it does" hint="Your day is always there. Turn off either of these and keep the other.">
-        <SwitchRow title="Find jobs for you" hint="Looks at new jobs and tells you when one fits."
+      <Section title="What it does" hint="Your day plan is always available. Each of these can be turned off independently.">
+        <SwitchRow title="Find matching jobs" hint="Reviews new jobs and notifies you when one is a good fit."
           value={settings.picks_on ?? true} disabled={switching} onChange={(picks_on) => control({ picks_on })} />
         <View style={s.rule} />
-        <SwitchRow title="Draft chat replies" hint="Writes a reply to a customer's message for you to send."
+        <SwitchRow title="Draft chat replies" hint="Prepares replies to customer messages for you to review and send."
           value={settings.drafts_on ?? true} disabled={switching} onChange={(drafts_on) => control({ drafts_on })} />
         {Platform.OS === 'android' && (
           <>
             <View style={s.rule} />
             {/* This phone's choice: the quiet line while it runs (services/rezBoard.ts). */}
-            <SwitchRow title="Show it in your notifications" hint="A quiet line while it's working — what it's watching, and Stop when it's about to apply."
+            <SwitchRow title="Show status in notifications" hint="A silent status line while it works, showing what it's tracking, with a Stop button before it applies."
               value={live} onChange={(on) => { setLive(on); void setRezLive(on); }} />
           </>
         )}
       </Section>
 
-      <Section title="Quiet hours" hint="No notifications from it then. What it finds comes as one summary when they end.">
+      <Section title="Quiet hours" hint="No notifications during these hours. Anything it finds is sent as one summary when they end.">
         <View style={s.chips}>
           {QUIET.map((q) => (
             <Chip key={q.label} label={q.label} on={quietPreset === q}
@@ -210,17 +210,17 @@ export function AgentSettings({ settings, onSaved, onMessage }: Props) {
         </View>
       </Section>
 
-      <Section title="Its name" hint="Rez until you choose another. Customers will see it marked as your AI.">
+      <Section title="Assistant name" hint="Called Rez unless you choose another name. Customers will always see it labeled as your AI.">
         <TextInput style={s.input} value={d.name} onChangeText={(name) => set({ name })} placeholder="Rez"
           placeholderTextColor="#9CA3AF" maxLength={20} />
       </Section>
 
-      <Section title="What you want, or won't do" hint="In your own words. e.g. “No roofs or ladders over 2 floors. I like AC installs.”">
+      <Section title="Job preferences" hint="In your own words, e.g. “No roofing or ladder work above two stories. I prefer AC installations.”">
         <TextInput style={[s.input, s.multi]} value={d.wishes} onChangeText={(wishes) => set({ wishes })} multiline
-          maxLength={TEXT_MAX} placeholder="Jobs you like, and jobs you'd rather not" placeholderTextColor="#9CA3AF" />
+          maxLength={TEXT_MAX} placeholder="Jobs you prefer, and jobs you'd rather avoid" placeholderTextColor="#9CA3AF" />
       </Section>
 
-      <Section title="How far" hint={usual ? `Your usual distance is ${usual} km.` : undefined}>
+      <Section title="Maximum distance" hint={usual ? `Your usual distance is ${usual} km.` : undefined}>
         <View style={s.chips}>
           <Chip label={usual ? `My usual (${usual} km)` : 'My usual'} on={d.max_km == null} onPress={() => set({ max_km: null })} />
           {DISTANCES.map((km) => (
@@ -229,7 +229,7 @@ export function AgentSettings({ settings, onSaved, onMessage }: Props) {
         </View>
       </Section>
 
-      <Section title="Least notice" hint="Skip jobs that start sooner than this.">
+      <Section title="Minimum notice" hint="Skips jobs that start sooner than this.">
         <View style={s.chips}>
           {NOTICE.map((h) => (
             <Chip key={h} label={h === 0 ? 'Any' : `${h} h`} on={d.min_notice_hours === h}
@@ -239,14 +239,14 @@ export function AgentSettings({ settings, onSaved, onMessage }: Props) {
       </Section>
 
       {settings.skills.length > 1 && (
-        <Section title="Skills it watches"
-          hint={d.skill_ids.length ? `${d.skill_ids.length} of ${settings.skills.length} chosen.` : 'All of your skills.'}>
+        <Section title="Skills to match"
+          hint={d.skill_ids.length ? `${d.skill_ids.length} of ${settings.skills.length} selected.` : 'All of your skills.'}>
           <SkillPicker skills={settings.skills} chosen={d.skill_ids} onToggle={toggleSkill}
             onAll={() => set({ skill_ids: [] })} />
         </Section>
       )}
 
-      <Section title="Notes for replies" hint="What it may tell customers when it drafts a reply: tools you bring, parking, how you work.">
+      <Section title="Notes for replies" hint="Information it may share with customers in draft replies, such as the tools you bring, parking needs or how you work.">
         <TextInput style={[s.input, s.multi]} value={d.reply_notes} onChangeText={(reply_notes) => set({ reply_notes })} multiline
           maxLength={TEXT_MAX} placeholder="e.g. I bring my own tools and ladder. Street parking is fine."
           placeholderTextColor="#9CA3AF" />
