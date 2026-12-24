@@ -55,7 +55,7 @@ export function JobAlertsSheet({ visible, mySkills, chosen, onClose, onSave }: P
           <Text style={s.title}>Job alerts</Text>
           <TouchableOpacity onPress={onClose} hitSlop={10}><X size={22} color="#111827" /></TouchableOpacity>
         </View>
-        <Text style={s.lede}>Choose which jobs notify you. Every job you qualify for still shows in All Jobs.</Text>
+        <Text style={s.lede}>Choose which jobs notify you. Every job you qualify for still shows in New Jobs.</Text>
 
         <TouchableOpacity style={s.option} onPress={() => { setAllSkills(true); setPicked(new Set()); }}>
           <View style={[s.radio, allSkills && s.radioOn]}>{allSkills && <View style={s.radioDot} />}</View>

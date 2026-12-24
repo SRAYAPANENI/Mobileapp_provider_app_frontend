@@ -19,6 +19,7 @@ import { useAvailability, useJobAlerts, useMySkills, useProviderProfile, useSetA
 import { useAppConfig } from '@/services/queries/app-config';
 import TermsUpdatedBanner from '@/components/terms-updated-banner';
 import PausedBanner from '@/components/paused-banner';
+import OnAJobBanner from '@/components/on-a-job-banner';
 import { REZ_FAB_CLEARANCE, RezFab } from '@/components/agent/agent-home-card';
 import { setRezOnline } from '@/services/rezBoard';
 import ScheduledMaintenanceBanner from '@/components/scheduled-maintenance-banner';
@@ -1028,7 +1029,7 @@ export default function DashboardScreen() {
   // runs only while Home is in view).
   useRefreshOnFocus(inboundQuery, activeQuery, skillCountsQuery);
 
-  const tabs = ['All Jobs', 'Ongoing', 'Booked Slots', 'Applied'];
+  const tabs = ['New Jobs', 'Ongoing', 'Booked Slots', 'Applied'];
   const tabWidth = (width - 40) / 3;
 
   // Tab badge pulse — fires once when count increases for a non-active tab
@@ -1209,7 +1210,7 @@ const filteredJobs = jobs.filter((job) => {
       appAlert.show('success', 'Job alerts saved',
         skillIds.length === 0
           ? "You'll be notified about every job you qualify for."
-          : `You'll be notified only about jobs for ${skillIds.length} skill${skillIds.length === 1 ? '' : 's'}. Other jobs still show in All Jobs.`);
+          : `You'll be notified only about jobs for ${skillIds.length} skill${skillIds.length === 1 ? '' : 's'}. Other jobs still show in New Jobs.`);
     } catch (err) {
       appAlert.show('error', 'Not saved', errorText(err, "Couldn't save your job alerts. Check your connection and try again."));
       throw err;
@@ -1578,6 +1579,8 @@ const filteredJobs = jobs.filter((job) => {
         <ScheduledMaintenanceBanner />
         {/* Paused: until when and why — no new job reaches them meanwhile. */}
         <PausedBanner />
+        {/* On a job: new-job alerts wait; the switch stays theirs. Tap: the Ongoing tab. */}
+        <OnAJobBanner onOpen={teamMode ? undefined : () => setActiveTab(1)} />
         <TermsUpdatedBanner />
 
         {notifNudge.show && (
