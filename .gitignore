@@ -49,3 +49,6 @@ GoogleService-Info.plist
 # generated native folders
 /ios
 /android
+
+# Maestro UI test output (ui-tests/run.js)
+ui-tests/results/

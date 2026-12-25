@@ -120,6 +120,7 @@ export function forgetOnSignOut(forget: () => void): () => void {
 export const TokenStore = {
   async setTokens(access: string, refresh: string) {
     signedOutOnPurpose = false;          // a new login (endSession)
+    loginGeneration += 1;                // refusals of older logins can't end this one
     await SecureStore.setItemAsync(TOKEN_KEY, access, KEYCHAIN);
     await SecureStore.setItemAsync(REFRESH_KEY, refresh, KEYCHAIN);
   },
@@ -365,6 +366,46 @@ export function setSessionExpiredHandler(fn: () => void): void {
 let sessionEndPending = false;
 // Set by logout, cleared by the next login (TokenStore.setTokens).
 let signedOutOnPurpose = false;
+// Which login this is: one more on every sign-in (TokenStore.setTokens). A
+// request remembers the login it was sent under, and a refusal ends that
+// login only. A screen that asked a moment before the person signed in got
+// its refusal a moment after — and, where the keychain is slow, that refusal
+// wiped the brand-new login ("Signed out" right after signing in).
+let loginGeneration = 0;
+
+/** Ends the session if the login a refusal was about is still the current one. */
+async function endSessionFor(generation: number): Promise<boolean> {
+  if (generation !== loginGeneration) return false;
+  await endSession();
+  return true;
+}
+
+/**
+ * A 401 for a request sent as login `generation` with `sentToken`: ask again
+ * as a newer login if they've signed in since, renew this one, or end it.
+ * A request sent signed out is refused for that, with no session to end.
+ */
+async function afterRefusal<T>(
+  generation: number,
+  sentToken: string | null,
+  again: (token: string, ofLogin: number) => Promise<T>,
+): Promise<T> {
+  const signedInSince = async (): Promise<string | null> =>
+    generation !== loginGeneration ? TokenStore.getAccessToken() : null;
+  const newer = await signedInSince();
+  if (newer) return again(newer, loginGeneration);
+  if (!sentToken) throw NOT_SIGNED_IN;
+  const newToken = await _refreshAccessToken();
+  if (newToken) return again(newToken, generation);
+  // Refresh refused → signed out (unless they've signed in again since)
+  if (await endSessionFor(generation)) {
+    throw { success: false, error_code: 'SESSION_EXPIRED', message: 'Please log in again.' } as ApiError;
+  }
+  const current = await signedInSince();
+  if (current) return again(current, loginGeneration);
+  throw NOT_SIGNED_IN;
+}
+
 async function endSession(): Promise<void> {
   await TokenStore.clear();
   // They logged out themselves: a request still in flight then being refused
@@ -487,10 +528,12 @@ async function request<T = any>(
     ...((fetchOptions.headers as Record<string, string>) || {}),
   };
 
+  const generation = loginGeneration;
+  let sentToken: string | null = null;
   if (!skipAuth) {
-    const token = await TokenStore.getAccessToken();
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
+    sentToken = await TokenStore.getAccessToken();
+    if (sentToken) {
+      headers['Authorization'] = `Bearer ${sentToken}`;
     }
   }
 
@@ -504,18 +547,14 @@ async function request<T = any>(
 
   // Auto-refresh on 401
   if (response.status === 401 && !skipAuth) {
-    const newToken = await _refreshAccessToken();
-    if (newToken) {
-      headers['Authorization'] = `Bearer ${newToken}`;
+    return afterRefusal<T>(generation, sentToken, async (token, ofLogin) => {
+      headers['Authorization'] = `Bearer ${token}`;
       const retried = await timedFetch(`${BASE_URL}${endpoint}`, { ...fetchOptions, headers }, limit);
-      await endSessionIfRefused(retried);
+      await endSessionIfRefused(retried, ofLogin);
       const retriedResult = await _parseResponse<T>(retried);
       afterWrite(endpoint, fetchOptions.method);
       return retriedResult;
-    }
-    // Refresh refused → signed out
-    await endSession();
-    throw { success: false, error_code: 'SESSION_EXPIRED', message: 'Please log in again.' } as ApiError;
+    });
   }
 
   if (response.ok) {
@@ -533,13 +572,28 @@ async function request<T = any>(
 // logging out and in again got out of it. Only the token's own refusals
 // count — a wrong password is a 401 too.
 const SESSION_REFUSED = new Set(['INVALID_TOKEN', 'TOKEN_REVOKED']);
-async function endSessionIfRefused(response: Response): Promise<void> {
+async function endSessionIfRefused(response: Response, generation: number): Promise<void> {
   if (response.status !== 401) return;
   const body = await response.clone().json().catch(() => null);
   if (!SESSION_REFUSED.has(body?.error_code)) return;
-  await endSession();
-  throw { success: false, error_code: 'SESSION_EXPIRED', message: 'Please log in again.' } as ApiError;
+  if (await endSessionFor(generation)) {
+    throw { success: false, error_code: 'SESSION_EXPIRED', message: 'Please log in again.' } as ApiError;
+  }
 }
+
+/** Not signed in any more, or never was: stop retrying and leave it to the login screen. */
+export function isSignedOutError(err: any): boolean {
+  return err?.error_code === 'SESSION_EXPIRED' || err?.error_code === 'NOT_SIGNED_IN';
+}
+
+// Asked while signed out (a screen still open behind the login screen): not
+// "Signed out" — there was no session to end.
+const NOT_SIGNED_IN: ApiError = {
+  success: false,
+  error_code: 'NOT_SIGNED_IN',
+  message: 'Please log in.',
+  details: {},
+};
 
 async function _parseResponse<T>(response: Response): Promise<T> {
   let json: any;
@@ -578,6 +632,7 @@ async function _parseResponse<T>(response: Response): Promise<T> {
  */
 async function requestMultipart<T = any>(endpoint: string, formData: FormData): Promise<T> {
   const headers: Record<string, string> = {};
+  const generation = loginGeneration;
   const token = await TokenStore.getAccessToken();
   if (token) headers['Authorization'] = `Bearer ${token}`;
 
@@ -588,15 +643,12 @@ async function requestMultipart<T = any>(endpoint: string, formData: FormData): 
   }, UPLOAD_TIMEOUT_MS);
 
   if (response.status === 401) {
-    const newToken = await _refreshAccessToken();
-    if (newToken) {
-      headers['Authorization'] = `Bearer ${newToken}`;
+    return afterRefusal<T>(generation, token, async (fresh, ofLogin) => {
+      headers['Authorization'] = `Bearer ${fresh}`;
       const retried = await timedFetch(`${BASE_URL}${endpoint}`, { method: 'POST', headers, body: formData }, UPLOAD_TIMEOUT_MS);
-      await endSessionIfRefused(retried);
+      await endSessionIfRefused(retried, ofLogin);
       return _parseResponse<T>(retried);
-    }
-    await endSession();
-    throw { success: false, error_code: 'SESSION_EXPIRED', message: 'Please log in again.' } as ApiError;
+    });
   }
 
   return _parseResponse<T>(response);
@@ -694,6 +746,7 @@ async function _logoutOnServer(access: string | null, refresh: string | null, bo
 // expired token silently lost live chat and calls: offers were never
 // delivered and nothing rang. Every socket gets its token from here.
 export async function getFreshAccessToken(): Promise<string | null> {
+  const generation = loginGeneration;
   const token = await TokenStore.getAccessToken();
   if (token && !_expiresWithin(token, 60)) return token;
   // Never signed in on this phone at all (a fresh install, or signed out):
@@ -705,9 +758,10 @@ export async function getFreshAccessToken(): Promise<string | null> {
   try {
     const fresh = await _refreshAccessToken();
     if (fresh) return fresh;
-    // Refused: the session is over — signed out, not left half-working.
-    await endSession();
-    return null;
+    // Refused: the session is over — signed out, not left half-working
+    // (unless they signed in again meanwhile: then that login is the answer).
+    if (await endSessionFor(generation)) return null;
+    return TokenStore.getAccessToken();
   } catch {
     // Offline: hand back the stored token; the socket just retries later.
     return token;

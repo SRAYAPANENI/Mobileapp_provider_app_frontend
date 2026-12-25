@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { showDialog } from '@/components/alert-host';
-import { SkoFyApi } from '@/services/api';
+import { SkoFyApi, isSignedOutError } from '@/services/api';
 import { emitRoomEvent } from '@/services/service-room';
 
 // The Service Room's job: read on opening, then watched while it's moving.
@@ -151,7 +151,7 @@ export function useServiceRoomJob(jobId: string | undefined) {
       .then((d) => { if (!cancelled) { autoTriesRef.current = 0; apply(d); setFailed(false); setLoading(false); } })
       .catch((err: any) => {
         if (cancelled) return;
-        const gone = err?.error_code === 'NOT_FOUND' || err?.error_code === 'FORBIDDEN' || err?.error_code === 'SESSION_EXPIRED';
+        const gone = err?.error_code === 'NOT_FOUND' || err?.error_code === 'FORBIDDEN' || isSignedOutError(err);
         if (!gone && autoTriesRef.current < AUTO_TRIES) {
           const wait = 2000 * 2 ** autoTriesRef.current;
           autoTriesRef.current += 1;

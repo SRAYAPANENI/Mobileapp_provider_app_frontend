@@ -1,0 +1,35 @@
+appId: ${APP_ID}
+name: A job posted nearby shows on New Jobs, the provider applies, and the customer sees it
+---
+- runScript: shared/post-job.js
+- runFlow: shared/sign-in.yaml
+- extendedWaitUntil:
+    visible: "New Jobs"
+    timeout: 60000
+- tapOn: "New Jobs"
+- extendedWaitUntil:
+    visible: ${output.jobTitle}
+    timeout: 60000
+# Earlier runs leave their jobs on the list: use this job's own Details button.
+- scrollUntilVisible:
+    element:
+      text: "Details"
+      below: ${output.jobTitle}
+    direction: DOWN
+    timeout: 60000
+- tapOn:
+    text: "Details"
+    below: ${output.jobTitle}
+- extendedWaitUntil:
+    visible: "Apply Now"
+    timeout: 60000
+- tapOn: "Apply Now"
+# Applying goes back to the dashboard; the job then sits under Applied.
+- extendedWaitUntil:
+    visible: "New Jobs"
+    timeout: 60000
+- runScript: shared/check-applied.js
+- tapOn: "Applied"
+- extendedWaitUntil:
+    visible: ${output.jobTitle}
+    timeout: 60000

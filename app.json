@@ -114,6 +114,7 @@
         }
       ],
       "./plugins/with-notification-sounds.js",
+      "./plugins/with-ui-test-build.js",
       "./plugins/with-real-device-architecture.js",
       "./plugins/with-modular-headers.js",
       "./plugins/with-ios-google-maps.js",

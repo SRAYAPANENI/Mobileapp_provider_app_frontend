@@ -17,7 +17,13 @@ const NGROK_URL = 'https://dill-unstirred-amply.ngrok-free.dev/v1';
 // No laptop or ngrok tunnel needed. Switch back to NGROK_URL to test
 // against a local backend. Must match the customer app's BASE_URL.
 const AWS_URL = 'https://13-207-52-180.sslip.io/v1';
-export const API_BASE_URL = AWS_URL;
+// The UI test build (ui-tests/build-apk.js) points at the backend on the test
+// PC instead. Only an address on that PC is accepted, so a stray variable can
+// never send a real build somewhere else.
+const UI_TEST_URL = process.env.EXPO_PUBLIC_UI_TEST_API_URL;
+const isTestPcUrl = (url?: string): url is string =>
+  !!url && /^http:\/\/(10\.0\.2\.2|127\.0\.0\.1|localhost)(:\d+)?\/v1$/.test(url);
+export const API_BASE_URL = isTestPcUrl(UI_TEST_URL) ? UI_TEST_URL : AWS_URL;
 
 // Where someone gets the Dodorez Pro app — in invites sent from a phone.
 // Update when the app is published (and its package id is final).
