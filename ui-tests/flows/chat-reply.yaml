@@ -29,11 +29,7 @@ name: The hired provider reads the customer's message and replies
     timeout: 30000
 - tapOn: "Type a message..."
 - inputText: "Thanks, I will be there at noon."
-- hideKeyboard
-# The send button has no label yet: it sits at the bottom right once the
-# keyboard is down.
-- tapOn:
-    point: "90%,94%"
+- tapOn: "Send message"
 - extendedWaitUntil:
     visible: "Thanks, I will be there at noon."
     timeout: 30000
