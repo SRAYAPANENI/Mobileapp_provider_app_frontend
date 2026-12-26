@@ -1,0 +1,35 @@
+# scene: done
+# The job is finished: on opening the app the provider is asked to rate the
+# customer, gives all four ratings and a comment, and the server has it.
+appId: ${APP_ID}
+name: The provider rates the customer after a finished job
+---
+- runFlow: shared/sign-in.yaml
+- extendedWaitUntil:
+    visible: "Rate Una Customer"
+    timeout: 90000
+- assertVisible: "How did the job go?"
+# Submitting with a rating missing is refused.
+- tapOn: "behaviour 5 stars"
+- tapOn: "Submit Rating"
+- extendedWaitUntil:
+    visible: "Please rate all dimensions before submitting."
+    timeout: 15000
+- tapOn: "OK"
+- tapOn: "negotiation 4 stars"
+- tapOn: "payment 5 stars"
+- tapOn: "environment 4 stars"
+- tapOn: "Add a comment \\(optional\\)"
+- inputText: "Friendly and paid on time."
+- hideKeyboard
+- tapOn: "Submit Rating"
+- extendedWaitUntil:
+    notVisible: "Rate Una Customer"
+    timeout: 30000
+- runScript:
+    file: shared/api.js
+    env:
+      ROLE: provider
+      METHOD: GET
+      PATH: /jobs/${JOB_ID}/rating-status
+- assertTrue: ${output.api.provider_has_rated == true}

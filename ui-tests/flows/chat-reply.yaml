@@ -1,0 +1,46 @@
+# scene: hired
+# The customer writes first; the hired provider opens the chat from the
+# Service Room, sees it, and answers — the customer gets the answer.
+appId: ${APP_ID}
+name: The hired provider reads the customer's message and replies
+---
+- runScript:
+    file: shared/api.js
+    env:
+      ROLE: customer
+      METHOD: POST
+      PATH: /jobs/${JOB_ID}/messages
+      BODY: '{"message": "Hello, the gate code is 4321."}'
+- runFlow: shared/sign-in.yaml
+- extendedWaitUntil:
+    visible: "Ongoing"
+    timeout: 90000
+- tapOn: "Ongoing"
+- extendedWaitUntil:
+    visible: ${JOB_TITLE}
+    timeout: 60000
+- tapOn: "Service Room"
+- extendedWaitUntil:
+    visible: "Una Customer"
+    timeout: 30000
+- tapOn: "Message the customer"
+- extendedWaitUntil:
+    visible: "Hello, the gate code is 4321."
+    timeout: 30000
+- tapOn: "Type a message..."
+- inputText: "Thanks, I will be there at noon."
+- hideKeyboard
+# The send button has no label yet: it sits at the bottom right once the
+# keyboard is down.
+- tapOn:
+    point: "90%,94%"
+- extendedWaitUntil:
+    visible: "Thanks, I will be there at noon."
+    timeout: 30000
+- runScript:
+    file: shared/api.js
+    env:
+      ROLE: customer
+      METHOD: GET
+      PATH: /jobs/${JOB_ID}/messages
+- assertTrue: ${output.api.some(m => m.message == 'Thanks, I will be there at noon.')}
